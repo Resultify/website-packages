@@ -2789,6 +2789,9 @@ function readWindowSave(text) {
 async function fromWindow(api, dealId, session, formId, now) {
   if (!/^[\w-]{8,}$/.test(session))
     return { ok: false, message: "The card sent no session." };
+  if (formId && !/^[\w-]+$/.test(formId)) {
+    return { ok: false, message: "The card sent a wrong form ID." };
+  }
   const form = formId || await findForm(api);
   if (!form)
     return { ok: false, message: noForm, setupNeeded: true };
@@ -2869,7 +2872,7 @@ function copyOf(line, position, currency) {
   return properties;
 }
 async function oldQuote(api, quoteId) {
-  if (!quoteId)
+  if (!/^\d+$/.test(quoteId))
     return "";
   try {
     const found = await api("GET", `/crm/v3/objects/quotes/${quoteId}?properties=hs_status`);
@@ -2929,6 +2932,7 @@ async function makeQuote(api, dealId, link, now) {
     properties: lineInput(line, index + 1, currency),
     associations: [{ to: { id: dealId }, types: defined(lineToDeal) }]
   })));
+  await writeDeal(api, dealId, { [dealProps.lineIds]: dealLineIds.join(",") });
   const kept = await oldQuote(api, deal[dealProps.quoteId] ?? "");
   const copies = [];
   for (const line of lines.lines)
@@ -2960,7 +2964,6 @@ async function makeQuote(api, dealId, link, now) {
     await archiveLines(api, copyIds).catch(() => {
       return;
     });
-    await writeDeal(api, dealId, { [dealProps.lineIds]: dealLineIds.join(",") });
     throw error;
   }
   const addedTotal = linesTotal(added.map(addedLine));
@@ -2973,8 +2976,7 @@ async function makeQuote(api, dealId, link, now) {
     [dealProps.status]: message,
     [dealProps.hours]: String(lines.hours),
     [dealProps.package]: lines.packageLabel,
-    [dealProps.quoteId]: quoteId,
-    [dealProps.lineIds]: dealLineIds.join(",")
+    [dealProps.quoteId]: quoteId
   });
   return { ok: true, message, quoteId };
 }

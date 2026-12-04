@@ -260,6 +260,10 @@ async function fromWindow(
   now: Date,
 ): Promise<ActionResult> {
   if (!/^[\w-]{8,}$/.test(session)) return { ok: false, message: "The card sent no session." };
+  /* The ID goes into the path */
+  if (formId && !/^[\w-]+$/.test(formId)) {
+    return { ok: false, message: "The card sent a wrong form ID." };
+  }
   const form = formId || (await findForm(api));
   if (!form) return { ok: false, message: noForm, setupNeeded: true };
   /* A submission can take a moment to show in HubSpot's list: look again a few times */
@@ -364,7 +368,9 @@ function copyOf(line: CrmObject, position: number, currency: string | null | und
 }
 
 async function oldQuote(api: HubSpotApi, quoteId: string): Promise<string> {
-  if (!quoteId) return "";
+  /* Only a quote's own ID: people can edit the property on the deal, and it goes into the path
+     ("../deals/555" would reach a deal) */
+  if (!/^\d+$/.test(quoteId)) return "";
   try {
     const found = (await api(
       "GET",
@@ -439,6 +445,9 @@ async function makeQuote(
       associations: [{ to: { id: dealId }, types: defined(lineToDeal) }],
     })),
   );
+  /* Kept on the deal at once: if a later step fails, the next quote still knows these lines are the
+     app's, and doesn't copy them as lines added by hand */
+  await writeDeal(api, dealId, { [dealProps.lineIds]: dealLineIds.join(",") });
 
   const kept = await oldQuote(api, deal[dealProps.quoteId] ?? "");
 
@@ -473,7 +482,6 @@ async function makeQuote(
   } catch (error) {
     /* No quote: its copies would be left over */
     await archiveLines(api, copyIds).catch(() => undefined);
-    await writeDeal(api, dealId, { [dealProps.lineIds]: dealLineIds.join(",") });
     throw error;
   }
 
@@ -492,7 +500,6 @@ async function makeQuote(
     [dealProps.hours]: String(lines.hours),
     [dealProps.package]: lines.packageLabel,
     [dealProps.quoteId]: quoteId,
-    [dealProps.lineIds]: dealLineIds.join(","),
   });
   return { ok: true, message, quoteId };
 }
