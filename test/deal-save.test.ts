@@ -55,6 +55,6 @@ describe("the save", () => {
     const fake = (async () => new Response("no", { status: 400 })) as unknown as typeof fetch;
     const save = dealSaveFrom(query);
     if (!save) throw new Error("no save");
-    expect(sendDealSave(save, "x", fake)).rejects.toThrow("HubSpot answered 400");
+    await expect(sendDealSave(save, "x", fake)).rejects.toThrow("HubSpot answered 400");
   });
 });
