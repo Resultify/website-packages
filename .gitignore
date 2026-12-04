@@ -6,3 +6,6 @@ playwright-report
 .tmp
 # The built site: bun run build writes it, the Deploy workflow publishes it
 docs/
+
+# HubSpot link folder
+.hs

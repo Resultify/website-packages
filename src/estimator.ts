@@ -31,6 +31,7 @@ import {
   tileNote,
 } from "./catalog.ts";
 import {
+  addCue,
   stepper as appStepper,
   blockedShelfIds,
   breakdownList,
@@ -93,6 +94,9 @@ export type PageState = {
   shareLink(): void;
   reset(): void;
   undoReset(): void;
+  /** Opened from HubSpot's Website estimate card: Save to deal sends the estimate to the deal. */
+  canSaveToDeal: boolean;
+  saveToDeal(): void;
 };
 
 /* ---------- Words and lists ---------- */
@@ -390,15 +394,6 @@ function addPill(id: string, name: string): HTMLElement {
 function stacked(node: HTMLElement): HTMLElement {
   node.classList.add("is-stack");
   return node;
-}
-
-/** What adding an item would add, from the app's own quote: its own hours, as its row shows them
-    once it is in. Project management grows with it, in the site basics. */
-function cue(result: Quote, id: string): { build: number; design: number } {
-  const next = quote(setTile(result.selection, id, true));
-  const design = next.designHours - result.designHours;
-  const management = lineHours(next, managementLineId) - lineHours(result, managementLineId);
-  return { build: next.hours - result.hours - design - management, design };
 }
 
 /* ---------- Design and Site basics ---------- */
@@ -1070,7 +1065,7 @@ function subItem(
       hours: hrs(lineHours(result, id), designFor(result, id)),
     });
   }
-  const add = cue(result, id);
+  const add = addCue(result, id);
   return row({
     className: "sub off",
     attrs: { "data-press": ".add" },
@@ -1382,7 +1377,7 @@ function shelfRow(result: Quote, id: string): HTMLElement {
   let right: HTMLElement;
   if (tile.hourInput) right = h("span", { class: "s-cue" }, "Enter hours");
   else {
-    const add = cue(result, id);
+    const add = addCue(result, id);
     right = h(
       "span",
       { class: "s-hrs" },
@@ -1840,11 +1835,23 @@ function side(result: Quote, state: PageState): HTMLElement {
     h(
       "nav",
       { class: "side-act", "aria-label": "Actions" },
+      /* Opened from a HubSpot deal, saving to it is what the page is for */
+      state.canSaveToDeal
+        ? actButton(state, "deal", "arrow", "Save to deal", "Save", "primary", state.saveToDeal)
+        : null,
       /* What you do with the hours, together: copy them, or see where they come from */
       h(
         "div",
         { class: "hours-act", role: "group", "aria-label": "Hours" },
-        actButton(state, "copy", "copy", "Copy hours", "Copy", "primary", state.copyHours),
+        actButton(
+          state,
+          "copy",
+          "copy",
+          "Copy hours",
+          "Copy",
+          state.canSaveToDeal ? "" : "primary",
+          state.copyHours,
+        ),
         popAction("list", "Hours breakdown", "Hours", [breakdownList(result)], undefined, () =>
           state.hoursReady("open the breakdown"),
         ),

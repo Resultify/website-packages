@@ -104,6 +104,15 @@ export function lineHours(result: Quote, id: string): number {
   return result.lines.find((line) => line.id === id)?.openHours ?? 0;
 }
 
+/** What adding an item would add, from the app's own quote: its own hours, as its row shows them
+    once it is in. Project management grows with it, in the site basics. */
+export function addCue(result: Quote, id: string): { build: number; design: number } {
+  const next = quote(setTile(result.selection, id, true));
+  const design = next.designHours - result.designHours;
+  const management = lineHours(next, managementLineId) - lineHours(result, managementLineId);
+  return { build: next.hours - result.hours - design - management, design };
+}
+
 /* The design hours of items: each design line says its item. Feedback rounds and variants belong to
    no item and stay in the Design block. */
 export function designFor(result: Quote, ...ids: string[]): number {

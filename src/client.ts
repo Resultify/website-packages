@@ -1,9 +1,11 @@
 /* The client: draws the page on every change, moves items between the columns, and runs the page's own
-   actions: Copy hours, Share link, and Reset with ten seconds to undo. */
+   actions: Copy hours, Share link, Reset with ten seconds to undo, and Save to deal when a HubSpot
+   card opened it. */
 /* First: the browser tests' files (/?files) are put in use before anything reads them */
 import "./test-files.ts";
 import { getTile, isPart } from "./catalog.ts";
 import { bindActions, commit, hoursText, setRedraw, store, syncOrder } from "./controls.ts";
+import { closeDealWindow, dealSaveFrom, sendDealSave } from "./deal-save.ts";
 import { fitHeads, type PageState, render } from "./estimator.ts";
 import { decodeSelection, encodeSelection, quote, selectionForShape } from "./quote.ts";
 
@@ -142,6 +144,26 @@ function undoReset(): void {
   focusOn("act-reset");
 }
 
+/* ---------- Save to deal, when a HubSpot card opened the page ---------- */
+
+const dealSave = dealSaveFrom(location.search);
+
+function saveToDeal(): void {
+  if (!dealSave || !hoursReady("save to the deal")) return;
+  said.set("deal", "Saving…");
+  draw();
+  /* The estimate, without the query: the code after # is the estimate */
+  const link = `${location.origin}${location.pathname}${location.hash}`;
+  void sendDealSave(dealSave, link).then(
+    () => {
+      confirm("deal", "Saved");
+      /* A moment to read it, then the card takes over */
+      window.setTimeout(closeDealWindow, 700);
+    },
+    () => confirm("deal", "Save failed"),
+  );
+}
+
 const state: PageState = {
   said,
   get canUndo() {
@@ -163,6 +185,8 @@ const state: PageState = {
     copyAction("share", `${location.origin}${location.pathname}${location.hash}`, "Link copied"),
   reset,
   undoReset,
+  canSaveToDeal: dealSave !== null,
+  saveToDeal,
 };
 
 /* A row that is one switch (a shelf item, a part of an item) answers a press anywhere on it, except on
