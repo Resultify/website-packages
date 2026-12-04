@@ -96,6 +96,8 @@ function WindowCard({ context, actions }: Props) {
       setBusy("");
       if (!answer.ok || !answer.formId) {
         setResult(answer);
+        /* No form yet: the message points at Set up, so show it */
+        if (answer.setupNeeded) setSetupNeeded(true);
         return;
       }
       form = answer.formId;
