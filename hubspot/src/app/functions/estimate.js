@@ -2875,8 +2875,10 @@ function copyOf(line, position, currency) {
     properties[hubspotProps.lineCurrency] = currency;
   return properties;
 }
-async function oldQuote(api, quoteId) {
+async function oldQuote(api, dealId, quoteId) {
   if (!/^\d+$/.test(quoteId))
+    return "";
+  if (!(await associated(api, dealId, "quotes")).includes(quoteId))
     return "";
   try {
     const found = await api("GET", `/crm/v3/objects/quotes/${quoteId}?properties=hs_status`);
@@ -2937,7 +2939,6 @@ async function makeQuote(api, dealId, link, now) {
     associations: [{ to: { id: dealId }, types: defined(lineToDeal) }]
   })));
   await writeDeal(api, dealId, { [dealProps.lineIds]: dealLineIds.join(",") });
-  const kept = await oldQuote(api, deal[dealProps.quoteId] ?? "");
   const copies = [];
   for (const line of lines.lines)
     copies.push(lineInput(line, copies.length + 1, currency));
@@ -2970,6 +2971,7 @@ async function makeQuote(api, dealId, link, now) {
     });
     throw error;
   }
+  const kept = await oldQuote(api, dealId, deal[dealProps.quoteId] ?? "");
   const addedTotal = linesTotal(added.map(addedLine));
   const discounts = [
     lines.aiPercent > 0 ? `${lines.aiPercent}% AI design` : "",

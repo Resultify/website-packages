@@ -376,10 +376,14 @@ function copyOf(line: CrmObject, position: number, currency: string | null | und
   return properties;
 }
 
-async function oldQuote(api: HubSpotApi, quoteId: string): Promise<string> {
+/** Deletes the deal's last draft quote, once the new one is made: a new quote that fails leaves
+    the old one. A quote that was sent stays. */
+async function oldQuote(api: HubSpotApi, dealId: string, quoteId: string): Promise<string> {
   /* Only a quote's own ID: people can edit the property on the deal, and it goes into the path
      ("../deals/555" would reach a deal) */
   if (!/^\d+$/.test(quoteId)) return "";
+  /* Only a quote of this deal: the property could name another deal's quote */
+  if (!(await associated(api, dealId, "quotes")).includes(quoteId)) return "";
   try {
     const found = (await api(
       "GET",
@@ -458,8 +462,6 @@ async function makeQuote(
      app's, and doesn't copy them as lines added by hand */
   await writeDeal(api, dealId, { [dealProps.lineIds]: dealLineIds.join(",") });
 
-  const kept = await oldQuote(api, deal[dealProps.quoteId] ?? "");
-
   /* The quote's own copies, in its order: the estimate, its discount note, the lines people
      added, then what HubSpot costs */
   const copies: Props[] = [];
@@ -493,6 +495,7 @@ async function makeQuote(
     await archiveLines(api, copyIds).catch(() => undefined);
     throw error;
   }
+  const kept = await oldQuote(api, dealId, deal[dealProps.quoteId] ?? "");
 
   const addedTotal = linesTotal(added.map(addedLine));
   const discounts = [

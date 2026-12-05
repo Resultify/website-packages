@@ -37,6 +37,8 @@ class FakeHubSpot {
   forms: { id: string; name: string }[] = [];
   submissions: { submittedAt: number; values: { name: string; value: string }[] }[] = [];
   calls: string[] = [];
+  /** HubSpot refuses the next new quote. */
+  failQuote = false;
 
   id(): string {
     this.next += 1;
@@ -109,7 +111,11 @@ class FakeHubSpot {
       const ids =
         match[2] === "contacts"
           ? (this.dealContacts.get(dealId) ?? [])
-          : this.dealLines(dealId).map((line) => line.id);
+          : match[2] === "quotes"
+            ? [...this.quotes.values()]
+                .filter((found) => found.assoc.some((link) => link.id === dealId))
+                .map((found) => found.id)
+            : this.dealLines(dealId).map((line) => line.id);
       return { results: ids.map((id) => ({ toObjectId: Number(id) })) };
     }
     if (route === "/crm/v3/objects/line_items/batch/read") {
@@ -153,6 +159,10 @@ class FakeHubSpot {
       return { id: found.id, properties: found.properties };
     }
     if (route === "/crm/v3/objects/quotes" && method === "POST") {
+      if (this.failQuote) {
+        this.failQuote = false;
+        throw new HubSpotError(500, { message: "down" }, path);
+      }
       const id = this.id();
       const assoc = (
         input?.associations as { to: { id: string }; types: { associationTypeId: number }[] }[]
@@ -439,6 +449,31 @@ describe("quote", () => {
     const second = await run({ action: "quote", dealId: deal });
     expect(hub.quotes.has(first.quoteId ?? "")).toBe(true);
     expect(second.message).toEndWith(`Quote ${first.quoteId} was already sent, so it stays.`);
+  });
+
+  test("a new quote that fails: the last draft stays, and so does the deal's quote ID", async () => {
+    const deal = ready();
+    const first = await run({ action: "quote", dealId: deal });
+    hub.failQuote = true;
+    const second = await run({ action: "quote", dealId: deal });
+    expect(second.ok).toBe(false);
+    expect(hub.quotes.has(first.quoteId ?? "")).toBe(true);
+    expect(hub.deals.get(deal)?.properties[dealProps.quoteId]).toBe(first.quoteId);
+  });
+
+  test("a quote ID of another deal: that quote stays", async () => {
+    const other = ready();
+    const theirs = await run({ action: "quote", dealId: other });
+    const deal = hub.addDeal({
+      dealname: "Acme website",
+      deal_currency_code: "EUR",
+      [dealProps.link]: link,
+      [dealProps.rate]: "100",
+      [dealProps.quoteId]: theirs.quoteId ?? "",
+    });
+    const result = await run({ action: "quote", dealId: deal });
+    expect(result.ok).toBe(true);
+    expect(hub.quotes.has(theirs.quoteId ?? "")).toBe(true);
   });
 
   test("with a link: saves it first", async () => {
