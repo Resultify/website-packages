@@ -70,7 +70,9 @@ The project file is `hsproject.json` at the repo root; the app is in
    beside them in Features (its name on hover) that takes a feature out; in
    Add, **Add** sits there, beside what the item would add. A part's name
    starts after its arrow (↳). A row with more than one control labels each
-   one. A
+   one, unless the label repeats the row's name, and its counts and hours are
+   narrow fields (80 and 92px), so two controls fit side by side. In
+   Features, each feature and its parts sit in a box of their own. A
    card can't colour text, so each figure is a status tag whose dot gives the
    kind: yellow Design, grey Build, green Content, blue Project. Dots are only
    for kinds: messages are coloured tags, green when done, yellow when there is

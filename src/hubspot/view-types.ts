@@ -21,6 +21,16 @@ export type Control =
           + from. */
       from?: number;
     }
+  | {
+      /** A small count beside a template's options: how many list or post templates the blogs
+          need, at most one for each blog. */
+      kind: "count";
+      id: string;
+      label: string;
+      value: number;
+      min: number;
+      max: number;
+    }
   | { kind: "choice"; id: string; label: string; value: string; options: ChoiceOption[] }
   | {
       kind: "hours";
@@ -135,7 +145,7 @@ export type EstimateView = {
   curve: { hours: number; percent: number }[] | null;
 };
 
-/** What the card sends back. `choose` sets a choice control by its id; `number` a stepper or hours. */
+/** What the card sends back. `choose` sets a choice control by its id; `number` a stepper, a count or hours. */
 export type EstimateAction =
   | { type: "choose"; id: string; value: string }
   | { type: "toggle"; id: string; on: boolean }

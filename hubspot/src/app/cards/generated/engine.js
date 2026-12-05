@@ -2868,16 +2868,13 @@ function controlsFor(result, tile, qty) {
     const owner = Object.entries(partsOf).find(([, parts]) => parts.includes(tile.id))?.[0];
     const blogs = owner ? tiles[owner] ?? 0 : 0;
     if (blogs > 1) {
-      const counter = getTile(tile.countedBy);
       out.push({
-        kind: "stepper",
-        id: counter.id,
-        label: `${tile.label}: how many`,
-        value: tiles[counter.id] ?? 1,
+        kind: "count",
+        id: tile.countedBy,
+        label: "How many",
+        value: tiles[tile.countedBy] ?? 1,
         min: 1,
-        max: blogs,
-        step: 1,
-        unit: counter.unit ?? ""
+        max: blogs
       });
     }
   }

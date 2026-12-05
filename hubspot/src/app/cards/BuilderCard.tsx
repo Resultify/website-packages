@@ -376,7 +376,7 @@ function FeaturesTab({ view, act }: { view: EstimateView; act: Act }) {
         sums={features.sums}
       />
       {features.rows.length > 0 ? (
-        <RowsTable rows={features.rows} act={act} removable />
+        <FeatureBoxes rows={features.rows} act={act} />
       ) : (
         <Text>Nothing in the estimate yet. Add what the site needs in the Add tab.</Text>
       )}
@@ -438,32 +438,50 @@ function Discount({ view }: { view: EstimateView }) {
 /* ---------- Rows ---------- */
 
 /** A part's rows, a table row each, as the estimator lists them: the name and its note, the
-    controls under them, and at the right the hours, with the trash button under them in Features.
-    A control in a column of its own left the name about 90px in a card of 536px (a 1440px window
-    with the right sidebar open), as each table cell has 24px padding on each side. One cell, not
-    two: a cell's content sits in the middle of the row, and only in the same cell the hours stay
-    level with the name. */
-function RowsTable({
-  rows,
-  act,
-  removable = false,
-}: {
-  rows: readonly Row[];
-  act: Act;
-  removable?: boolean;
-}) {
+    controls beside or under them, and at the right the hours. A control in a column of its own
+    left the name about 90px in a card of 536px (a 1440px window with the right sidebar open), as
+    each table cell has 24px padding on each side. One cell, not two: a cell's content sits in the
+    middle of the row, and only in the same cell the hours stay level with the name. */
+function RowsTable({ rows, act }: { rows: readonly Row[]; act: Act }) {
   const lines = rows.flatMap((row) => [
-    <RowLine key={row.id} row={row} act={act} part={false} removable={removable} />,
-    ...(row.on
-      ? row.parts.map((part) => (
-          <RowLine key={part.id} row={part} act={act} part removable={removable} />
-        ))
-      : []),
+    { row, part: false },
+    ...(row.on ? row.parts.map((part) => ({ row: part, part: true })) : []),
   ]);
   return (
     <Table bordered={false} density="condensed">
-      <TableBody>{lines}</TableBody>
+      <TableBody>
+        {lines.map(({ row, part }) => (
+          <TableRow key={row.id}>
+            <TableCell>
+              <RowLine row={row} act={act} part={part} removable={false} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
     </Table>
+  );
+}
+
+/** Features: a box for each feature with its parts (the Blog's templates, the catalogue's
+    sections), 12px apart, so a feature's group stands apart from the next one. No lines inside
+    a box: a table draws a line under each row, so the rows are a column. HubSpot can't colour
+    a row's background. */
+function FeatureBoxes({ rows, act }: { rows: readonly Row[]; act: Act }) {
+  return (
+    <Flex direction="column" gap="sm">
+      {rows.map((row) => (
+        <Tile key={row.id} compact>
+          <Flex direction="column" gap="sm">
+            <RowLine row={row} act={act} part={false} removable />
+            {row.on
+              ? row.parts.map((part) => (
+                  <RowLine key={part.id} row={part} act={act} part removable />
+                ))
+              : null}
+          </Flex>
+        </Tile>
+      ))}
+    </Flex>
   );
 }
 
@@ -478,6 +496,13 @@ function RowHours({ row }: { row: Row }) {
 /* A StepperInput is 200px wide, and the name's column is as wide as the controls' column */
 const controlColumn = 200;
 
+/* A row's second control fits beside its first: a template count beside Simple and Advanced
+   (177px), Design hours beside Build hours. Each field fills its box. The controls have 211px in a
+   card of 612px (a 1440px window with the right sidebar open): two fields of 100px and the 12px
+   gap took 212px, so Design hours went under Build hours. Its label is 87px wide */
+const countField = 80;
+const hoursField = 92;
+
 /* The hours' column holds "● +10h", or "Enter hours" on two lines; the button follows it, 8px
    off: the trash button is 42px wide, Add 54px */
 const hoursColumn = 64;
@@ -491,7 +516,9 @@ const addColumn = 62;
     part of its name. `removable`: the Features tab, where a feature's own row has the trash
     button; a part has none. With more than one control (the catalogue's Source and Complexity,
     the Blog's templates with their counts, build and design hours), each control has its label,
-    side by side while they fit. */
+    except one that repeats the row's name (a template's options), and counts and hours are
+    narrow fields, so two controls sit side by side. The caller puts the row in a table row or a
+    box. */
 function RowLine({
   row,
   act,
@@ -546,73 +573,97 @@ function RowLine({
   ) : (
     name
   );
-  /* Beside the name, the controls sit in the middle of its height. No Flex around them: each one
-     takes 4px, and the radio buttons need 177px side by side */
+  /* Beside the name, the controls sit in the middle of its height, and at the bottom of their
+     line: a count's field is level with the options it goes with. No Flex around each one: a
+     Flex takes 4px, and the radio buttons need 177px side by side */
   const controls =
     shown && row.controls.length > 0 ? (
       <Flex direction="row" gap="sm" align="end" alignSelf="center" wrap="wrap">
         {row.controls.map((control) => (
-          <ControlView key={control.id} control={control} act={act} labelled={labelled} />
+          <ControlView
+            key={control.id}
+            control={control}
+            act={act}
+            labelled={labelled && control.label !== row.label}
+            narrow={labelled}
+          />
         ))}
       </Flex>
     ) : null;
   return (
-    <TableRow>
-      <RowCell
-        main={
-          controls ? (
-            /* The grid has no gap: one gap would set both the space under the name and the space
+    <RowFlex
+      main={
+        controls ? (
+          /* The grid has no gap: one gap would set both the space under the name and the space
                beside it. The empty box keeps the controls 12px off the name, the spacer puts a
                stepper as far under the note as radio buttons */
-            <AutoGrid columnWidth={controlColumn} flexible gap="flush">
-              <Flex direction="row" gap="sm">
-                <Box flex={1}>
-                  {named}
-                  {radios ? null : <Spacer size="extra-small" />}
-                </Box>
-                <Box>{null}</Box>
-              </Flex>
-              {controls}
-            </AutoGrid>
-          ) : (
-            named
-          )
-        }
-        side={
-          <FixedSide
-            width={hoursColumn + (removable ? trashColumn : 0)}
-            hours={<RowHours row={row} />}
-            button={
-              /* An icon, its name on hover: the word took the name's room in a narrow card */
-              removable && row.switchable && !part ? (
-                <Button
-                  size="xs"
-                  variant="secondary"
-                  overlay={<Tooltip placement="left">Remove from the estimate</Tooltip>}
-                  onClick={() => act({ type: "toggle", id: row.id, on: false })}
-                >
-                  <Icon name="delete" size="sm" screenReaderText="Remove" />
-                </Button>
-              ) : null
-            }
-          />
-        }
-      />
-    </TableRow>
+          <AutoGrid columnWidth={controlColumn} flexible gap="flush">
+            <Flex direction="row" gap="sm">
+              <Box flex={1}>
+                {named}
+                {radios ? null : <Spacer size="extra-small" />}
+              </Box>
+              <Box>{null}</Box>
+            </Flex>
+            {controls}
+          </AutoGrid>
+        ) : (
+          named
+        )
+      }
+      side={
+        <FixedSide
+          width={hoursColumn + (removable ? trashColumn : 0)}
+          hours={<RowHours row={row} />}
+          button={
+            /* An icon, its name on hover: the word took the name's room in a narrow card */
+            removable && row.switchable && !part ? (
+              <Button
+                size="xs"
+                variant="secondary"
+                overlay={<Tooltip placement="left">Remove from the estimate</Tooltip>}
+                onClick={() => act({ type: "toggle", id: row.id, on: false })}
+              >
+                <Icon name="delete" size="sm" screenReaderText="Remove" />
+              </Button>
+            ) : null
+          }
+        />
+      }
+    />
   );
 }
 
-/** A row's one cell: the text at the left, and at the right its side, the hours and the row's
-    button. 12px between them: with 24px, radio buttons went one under the other in a card of
-    374px (a 1064px window with the right sidebar open). */
+/** A row: the text at the left, and at the right its side, the hours and the row's button. 12px
+    between them: with 24px, radio buttons went one under the other in a card of 374px (a 1064px
+    window with the right sidebar open). */
+function RowFlex({ main, side }: { main: ReactNode; side: ReactNode }) {
+  return (
+    <Flex direction="row" gap="sm" align="start">
+      <Box flex={1}>{main}</Box>
+      {side}
+    </Flex>
+  );
+}
+
+/** A row in a table's one cell. */
 function RowCell({ main, side }: { main: ReactNode; side: ReactNode }) {
   return (
     <TableCell>
-      <Flex direction="row" gap="sm" align="start">
-        <Box flex={1}>{main}</Box>
-        {side}
-      </Flex>
+      <RowFlex main={main} side={side} />
     </TableCell>
+  );
+}
+
+/** A field of a fixed width, which it fills: a grid of one column gives the box its width, as in
+    FixedSide. */
+function FieldBox({ width, children }: { width: number; children: ReactNode }) {
+  return (
+    <Box flex="none">
+      <AutoGrid columnWidth={width} gap="flush">
+        {children}
+      </AutoGrid>
+    </Box>
   );
 }
 
@@ -719,7 +770,8 @@ function ShelfTable({ groups, act }: { groups: readonly ShelfGroup[]; act: Act }
 
 /* ---------- Controls: each with no label of its own, its row names it ---------- */
 
-/** `labelled`: the row has more than one control, so each says what it sets. */
+/** `labelled`: the row has more than one control, so each says what it sets, unless the row's
+    name already says it. */
 function ChoiceView({
   control,
   act,
@@ -759,16 +811,42 @@ function ChoiceView({
   );
 }
 
+/** `narrow`: the row has two controls, so its hours are a narrow field. Then an empty field keeps
+    its red border but has no message, which would take four lines: the Hours missing message
+    above the tabs says what to do. */
 function ControlView({
   control,
   act,
   labelled,
+  narrow,
 }: {
   control: Control;
   act: Act;
   labelled: boolean;
+  narrow: boolean;
 }) {
   switch (control.kind) {
+    case "count":
+      /* A field to type in, not a stepper: HubSpot's stepper is 200px wide. Only whole numbers
+         from 1 to the number of blogs */
+      return (
+        <FieldBox width={countField}>
+          <NumberInput
+            label={control.label}
+            name={control.id}
+            value={control.value}
+            min={control.min}
+            max={control.max}
+            onChange={(value) =>
+              act({
+                type: "number",
+                id: control.id,
+                value: Math.min(control.max, Math.max(control.min, Math.round(value))),
+              })
+            }
+          />
+        </FieldBox>
+      );
     case "stepper": {
       /* Extra feedback and Extra variants count from 0, past the included ones */
       const from = control.from ?? 0;
@@ -784,8 +862,8 @@ function ControlView({
         />
       );
     }
-    case "hours":
-      return (
+    case "hours": {
+      const field = (
         <NumberInput
           label={control.label === "Hours" ? "" : control.label}
           name={control.id}
@@ -793,10 +871,14 @@ function ControlView({
           min={0}
           max={control.max}
           error={control.missing}
-          validationMessage={control.missing ? "Enter the hours, or take it out." : undefined}
+          validationMessage={
+            control.missing && !narrow ? "Enter the hours, or take it out." : undefined
+          }
           onChange={(value) => act({ type: "number", id: control.id, value })}
         />
       );
+      return narrow ? <FieldBox width={hoursField}>{field}</FieldBox> : field;
+    }
     case "choice":
       return <ChoiceView control={control} act={act} labelled={labelled} />;
   }

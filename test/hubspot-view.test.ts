@@ -217,6 +217,14 @@ describe("the view", () => {
       "blog-list",
       "blog-list-count",
     ]);
+    /* A small field beside the options, up to one template for each blog */
+    expect(row(three, "blog-list").controls[1]).toMatchObject({
+      kind: "count",
+      label: "How many",
+      value: 1,
+      min: 1,
+      max: 3,
+    });
   });
 
   test("Extra feedback and Extra variants count past the included ones, as on the estimator", () => {

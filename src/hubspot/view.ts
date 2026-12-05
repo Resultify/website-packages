@@ -236,21 +236,19 @@ function controlsFor(result: Quote, tile: Tile, qty: number): Control[] {
       ...(tile.includedInBase > 0 ? { included: tile.includedInBase } : {}),
     });
   }
-  /* The Blog's templates with more than one blog: how many of each */
+  /* The Blog's templates with more than one blog: how many of each, a small field beside the
+     template's options */
   if (tile.countedBy) {
     const owner = Object.entries(partsOf).find(([, parts]) => parts.includes(tile.id))?.[0];
     const blogs = owner ? (tiles[owner] ?? 0) : 0;
     if (blogs > 1) {
-      const counter = getTile(tile.countedBy);
       out.push({
-        kind: "stepper",
-        id: counter.id,
-        label: `${tile.label}: how many`,
-        value: tiles[counter.id] ?? 1,
+        kind: "count",
+        id: tile.countedBy,
+        label: "How many",
+        value: tiles[tile.countedBy] ?? 1,
         min: 1,
         max: blogs,
-        step: 1,
-        unit: counter.unit ?? "",
       });
     }
   }
