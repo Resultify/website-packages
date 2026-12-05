@@ -829,7 +829,8 @@ export function QuoteStep({
             </Text>
           ) : !preview.ok ? (
             <Text inline variant="microcopy">
-              Set the Hourly rate in the Quote tab
+              {/* The rate, or an Extra discount % above what the AI discount leaves */}
+              {preview.problem} See the Quote tab.
             </Text>
           ) : note ? (
             <Text inline variant="microcopy">
