@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 Beta (2026-12-05)
+
+### New
+
+- Website estimate, a HubSpot app for deals: it estimates a website on the deal, saves the estimate there and makes a draft quote from it. A person checks the draft quote and sends it.
+- Save to deal: when the app opens the estimator over a deal, this button sends the estimate to that deal and closes the window.
+
 ## 0.4.0 (2026-11-25)
 
 ### New
