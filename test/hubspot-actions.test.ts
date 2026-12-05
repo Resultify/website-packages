@@ -39,6 +39,8 @@ class FakeHubSpot {
   calls: string[] = [];
   /** HubSpot refuses the next new quote. */
   failQuote = false;
+  /** HubSpot refuses the next delete of a quote. */
+  failDelete = false;
 
   id(): string {
     this.next += 1;
@@ -153,6 +155,10 @@ class FakeHubSpot {
       const found = this.quotes.get(match[1] ?? "");
       if (!found) throw new HubSpotError(404, { message: "no quote" }, path);
       if (method === "DELETE") {
+        if (this.failDelete) {
+          this.failDelete = false;
+          throw new HubSpotError(500, { message: "down" }, path);
+        }
         this.quotes.delete(found.id);
         return undefined;
       }
@@ -459,6 +465,19 @@ describe("quote", () => {
     expect(second.ok).toBe(false);
     expect(hub.quotes.has(first.quoteId ?? "")).toBe(true);
     expect(hub.deals.get(deal)?.properties[dealProps.quoteId]).toBe(first.quoteId);
+  });
+
+  test("an old draft that can't be deleted: the new quote is the deal's, and the status says so", async () => {
+    const deal = ready();
+    const first = await run({ action: "quote", dealId: deal });
+    hub.failDelete = true;
+    const second = await run({ action: "quote", dealId: deal });
+    expect(second.ok).toBe(true);
+    expect(hub.quotes.has(first.quoteId ?? "")).toBe(true);
+    expect(hub.deals.get(deal)?.properties[dealProps.quoteId]).toBe(second.quoteId);
+    expect(second.message).toEndWith(
+      `Quote ${first.quoteId} could not be deleted: delete it by hand.`,
+    );
   });
 
   test("a quote ID of another deal: that quote stays", async () => {

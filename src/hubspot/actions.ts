@@ -488,7 +488,11 @@ async function makeQuote(api: HubSpotApi, dealId: string, now: Date): Promise<Ac
     await archiveLines(api, copyIds).catch(() => undefined);
     throw error;
   }
-  const kept = await oldQuote(api, dealId, deal[dealProps.quoteId] ?? "");
+  /* The new quote is made: an old one that can't be deleted must not keep the deal from it */
+  const oldId = deal[dealProps.quoteId] ?? "";
+  const kept = await oldQuote(api, dealId, oldId).catch(
+    () => ` Quote ${oldId} could not be deleted: delete it by hand.`,
+  );
 
   const addedTotal = linesTotal(added.map(addedLine));
   const discounts = [

@@ -2966,7 +2966,8 @@ async function makeQuote(api, dealId, now) {
     });
     throw error;
   }
-  const kept = await oldQuote(api, dealId, deal[dealProps.quoteId] ?? "");
+  const oldId = deal[dealProps.quoteId] ?? "";
+  const kept = await oldQuote(api, dealId, oldId).catch(() => ` Quote ${oldId} could not be deleted: delete it by hand.`);
   const addedTotal = linesTotal(added.map(addedLine));
   const discounts = [
     lines.aiPercent > 0 ? `${lines.aiPercent}% AI design` : "",
