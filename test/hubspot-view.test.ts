@@ -9,6 +9,7 @@ import type { Row, Split } from "../src/hubspot/view-types.ts";
 import {
   applyAction,
   codeFromLink,
+  savedCodeOf,
   estimateView,
   linkFor,
   previewQuote,
@@ -56,6 +57,13 @@ describe("the link code", () => {
   test("no link, or one that opens nothing: the estimator's starting estimate", () => {
     expect(codeFromLink(null)).toBe(startCode);
     expect(codeFromLink("https://example.com/#!!")).toBe(startCode);
+  });
+
+  test("the deal's saved estimate: none without a link, or with one that opens nothing", () => {
+    expect(savedCodeOf(null)).toBeNull();
+    expect(savedCodeOf("https://example.com/#!!")).toBeNull();
+    const code = codeOf(withDesign(start, "custom-design"));
+    expect(savedCodeOf(linkFor(code))).toBe(code);
   });
 
   test("a link: its estimate, and the whole link back", () => {

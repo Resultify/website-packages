@@ -103,6 +103,13 @@ export function codeFromLink(link: string | null | undefined): string {
   return encodeSelection(quote(selection).selection);
 }
 
+/** The estimate saved on a deal, as its code; null with no link, or a link that opens no estimate
+    (people can edit the property): the card then shows no saved estimate, not the starting one. */
+export function savedCodeOf(link: string | null | undefined): string | null {
+  const selection = link ? decodeSelection(link) : null;
+  return selection ? encodeSelection(quote(selection).selection) : null;
+}
+
 export const linkFor = (code: string) => `${siteUrl}#${code}`;
 
 function selectionOf(code: string): Selection {

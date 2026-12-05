@@ -2751,6 +2751,10 @@ function codeFromLink(link) {
   const selection = (link ? decodeSelection(link) : null) ?? selectionForShape("essential");
   return encodeSelection(quote(selection).selection);
 }
+function savedCodeOf(link) {
+  const selection = link ? decodeSelection(link) : null;
+  return selection ? encodeSelection(quote(selection).selection) : null;
+}
 var linkFor = (code) => `${siteUrl}#${code}`;
 function selectionOf2(code) {
   return decodeSelection(code) ?? selectionForShape("essential");
@@ -3324,6 +3328,7 @@ export {
   linkFor,
   previewQuote,
   quoteState,
+  savedCodeOf,
   stepStates,
   windowParams
 };

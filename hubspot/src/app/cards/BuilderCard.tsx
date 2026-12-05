@@ -47,6 +47,7 @@ import {
   type EstimateView,
   estimateView,
   type Row,
+  savedCodeOf,
   type ShelfGroup,
   type Split,
   stepStates,
@@ -91,7 +92,7 @@ function BuilderCard({ context, actions }: Props) {
   const deal = useDeal(actions);
   const dealId = String(context.crm.objectId);
   const savedLink = deal.properties[dealProps.link] ?? null;
-  const savedCode = savedLink ? codeFromLink(savedLink) : null;
+  const savedCode = savedCodeOf(savedLink);
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "save" | "quote">("");
   const [result, setResult] = useState<ActionResult | null>(null);

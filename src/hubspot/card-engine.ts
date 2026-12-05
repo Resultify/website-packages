@@ -21,6 +21,7 @@ export {
   linkFor,
   previewQuote,
   quoteState,
+  savedCodeOf,
   stepStates,
 } from "./view.ts";
 

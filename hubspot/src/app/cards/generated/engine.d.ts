@@ -15,6 +15,7 @@ export declare const lineItemProps: string[];
 export declare function estimateView(code: string): EstimateView;
 export declare function applyAction(code: string, action: EstimateAction): string;
 export declare function codeFromLink(link: string | null | undefined): string;
+export declare function savedCodeOf(link: string | null | undefined): string | null;
 export declare function linkFor(code: string): string;
 export declare function previewQuote(
   code: string,

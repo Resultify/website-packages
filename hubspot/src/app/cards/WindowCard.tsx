@@ -21,6 +21,7 @@ import {
   dealProps,
   estimateView,
   estimatorUrl,
+  savedCodeOf,
   stepStates,
   windowParams,
 } from "./generated/engine.js";
@@ -76,7 +77,10 @@ function WindowCard({ context, actions }: Props) {
   const props = deal.properties;
   const saved = props[dealProps.link];
   /* The saved estimate, as the card draws it: its hours and its quote */
-  const view = useMemo(() => (saved ? estimateView(codeFromLink(saved)) : null), [saved]);
+  const view = useMemo(() => {
+    const code = savedCodeOf(saved);
+    return code ? estimateView(code) : null;
+  }, [saved]);
 
   const run = async (kind: Busy, parameters: Record<string, string>) => {
     setBusy(kind);
@@ -201,8 +205,8 @@ function WindowCard({ context, actions }: Props) {
           state={steps.quote}
           mark={steps.marks.quote}
           busy={busy === "quote"}
-          disabled={busy !== "" || !saved}
-          why={saved ? null : "Save first"}
+          disabled={busy !== "" || !view}
+          why={view ? null : "Save first"}
           onQuote={() => void run("quote", { action: "quote", dealId })}
         />
       </StepRow>
