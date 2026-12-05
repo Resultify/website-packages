@@ -152,6 +152,10 @@ It writes `hubspot/src/app/functions/estimate.js` (the function) and
 `hubspot/src/app/cards/generated/` (the pricing code of the cards). Don't edit
 those files.
 
+`hubspot/src/app/cards/` has its own `package.json` and npm lockfile, apart
+from the repo's `bun.lock`: HubSpot installs the cards' packages with npm when
+it builds them, and the lockfile pins their versions. Keep both in git.
+
 ## Upload to a developer test account
 
 Run the HubSpot CLI in the repo folder. `<test>` is the test account's ID, or
