@@ -1,0 +1,10 @@
+{
+  "uid": "estimate_builder_card",
+  "type": "card",
+  "config": {
+    "name": "Website estimate (built in)",
+    "location": "crm.record.tab",
+    "entrypoint": "/app/cards/BuilderCard.tsx",
+    "objectTypes": ["deals"]
+  }
+}

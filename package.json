@@ -12,5 +12,8 @@
   "devDependencies": {
     "@playwright/test": "1.65.0",
     "@types/bun": "^1.3.1"
+  },
+  "dependencies": {
+    "@hubspot/cli": "^8.19.0"
   }
 }

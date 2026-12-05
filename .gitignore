@@ -6,3 +6,10 @@ playwright-report
 .tmp
 # The built site: bun run build writes it, the Deploy workflow publishes it
 docs/
+
+# HubSpot link folder
+.hs
+# What hs project dev builds while it runs
+hubspot/src/app/dist/
+# The HubSpot CLI's npm install at the root; the repo uses bun.lock
+/package-lock.json

@@ -1,0 +1,33 @@
+{
+  "uid": "website_estimate_app",
+  "type": "app",
+  "config": {
+    "name": "Website estimate",
+    "description": "Estimates a website on a deal, saves the estimate to the deal and makes a draft quote from it.",
+    "distribution": "private",
+    "auth": {
+      "type": "static",
+      "requiredScopes": [
+        "oauth",
+        "crm.objects.deals.read",
+        "crm.objects.deals.write",
+        "crm.objects.contacts.read",
+        "crm.objects.line_items.read",
+        "crm.objects.line_items.write",
+        "crm.objects.quotes.read",
+        "crm.objects.quotes.write",
+        "crm.schemas.deals.read",
+        "crm.schemas.deals.write",
+        "crm.schemas.line_items.read",
+        "forms"
+      ],
+      "optionalScopes": [],
+      "conditionallyRequiredScopes": []
+    },
+    "permittedUrls": {
+      "fetch": [],
+      "iframe": ["https://resultify.github.io"],
+      "img": []
+    }
+  }
+}

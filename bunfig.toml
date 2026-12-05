@@ -1,9 +1,15 @@
 [fmt]
 # The repo's line length; everything else is Bun's default (Prettier style)
 printWidth = 100
-# docs/ is the built site, minified by bun run build. CHANGELOG.md is written for people, and its
+# docs/ is the built site, minified by bun run build; the HubSpot app's bundles are built by
+# scripts/hubspot-build.ts. CHANGELOG.md is written for people, and its
 # older releases stay as release-please wrote them
-ignorePatterns = ["docs/**", "CHANGELOG.md"]
+ignorePatterns = [
+  "docs/**",
+  "CHANGELOG.md",
+  "hubspot/src/app/functions/estimate.js",
+  "hubspot/src/app/cards/generated/**",
+]
 
 [serve.static]
 # Imports hours.csv as text in the dev server, also after they change (see scripts/csv-text.ts)

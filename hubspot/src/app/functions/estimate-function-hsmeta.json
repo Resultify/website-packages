@@ -1,0 +1,8 @@
+{
+  "uid": "estimate_actions",
+  "type": "app-function",
+  "config": {
+    "entrypoint": "/app/functions/estimate.js",
+    "secretKeys": []
+  }
+}
