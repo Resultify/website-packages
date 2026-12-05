@@ -2740,6 +2740,10 @@ async function save(api, dealId, link, now) {
   }
   const result = quote(selection);
   const code = encodeSelection(result.selection);
+  const deal = await readDeal(api, dealId);
+  if (deal[dealProps.link] === fullLink(code) && deal[dealProps.hours] === String(result.totalHours)) {
+    return { ok: true, message: "The deal already has this estimate.", link: fullLink(code) };
+  }
   const message = `${statusStarts.saved} ${stamp(now)}: ${result.label} package, ${hoursText(result.totalHours)}.`;
   await writeDeal(api, dealId, {
     [dealProps.link]: fullLink(code),
