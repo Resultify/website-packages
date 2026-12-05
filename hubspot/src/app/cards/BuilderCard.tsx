@@ -1,6 +1,7 @@
-/* Card B, the estimator built into HubSpot. The top (shared with card A): the hours by kind, then
-   three boxes in the order of the work (change the estimate, save it to the deal, make the draft
-   quote), each with its state and its buttons, and the change since the save; then the design, as
+/* Card B, the estimator built into HubSpot. The top (shared with card A): the last action's
+   message, the hours by kind, then three boxes in the order of the work (change the estimate, save
+   it to the deal, make the draft quote from the saved one), each with a mark for done, next or
+   waiting, its state and its buttons, and how far the screen is from the deal; then the design, as
    a button for each with the total it gives. Then a tab for each of the estimator's parts: Design,
    Site basics, Features, and Add (what is not in the estimate yet); then Hours and Quote. It prices
    with the estimator's code (generated/engine.js), keeps the estimate as a link code, saves it to
@@ -17,7 +18,6 @@ import {
   Divider,
   Flex,
   LineChart,
-  Link,
   LoadingSpinner,
   NumberInput,
   Icon,
@@ -54,6 +54,7 @@ import {
 import {
   type ActionResult,
   Breakdown,
+  CardFoot,
   callFunction,
   Hours,
   HoursLegend,
@@ -122,12 +123,11 @@ function BuilderCard({ context, actions }: Props) {
     setResult(answer);
     setSetupNeeded(!!answer.setupNeeded);
   };
+  /* The quote is made from the estimate on the deal: Create quote waits for the save */
   const run = async (kind: "save" | "quote") => {
     setBusy(kind);
     const answer = await callFunction(
-      kind === "save"
-        ? { action: "save", dealId, link: view.link }
-        : { action: "quote", dealId, link: view.link },
+      kind === "save" ? { action: "save", dealId, link: view.link } : { action: "quote", dealId },
     );
     setBusy("");
     done(answer);
@@ -143,64 +143,43 @@ function BuilderCard({ context, actions }: Props) {
 
   const steps = stepStates({
     status: deal.properties[dealProps.status],
-    quoteId: deal.properties[dealProps.quoteId],
+    quoteId: deal.quoteId,
     savedHours: savedView ? savedView.totalHours : null,
     changed,
+    savesHere: true,
   });
   const blocked = busy !== "" || view.missing.length > 0;
 
   return (
     <Flex direction="column" gap="sm">
+      {/* Messages first, above what they are about */}
+      {view.missing.length > 0 ? (
+        <Alert title="Hours missing" variant="warning">
+          Add hours to {view.missing.join(", ")}, or take it out, before you save.
+        </Alert>
+      ) : null}
+      <ResultAlert result={result} />
       <KindStrip view={view} savedView={savedView} />
-      {/* Every button always shows, greyed out when it has nothing to do: a press never moves them */}
+      {/* Every button always shows, greyed out when it has nothing to do: a press never moves them.
+          The filled button is the next step's */}
       <StepRow>
         <StepBox
           step={1}
           title="Estimate"
+          mark={steps.marks.estimate}
           message={<PackageTag view={view} />}
           figure={
-            <Total label="Total hours" value={hoursText(view.totalHours)}>
+            <Total label="On screen" value={hoursText(view.totalHours)}>
               <SinceSave
                 change={savedView ? view.totalHours - savedView.totalHours : null}
                 text={hoursText}
-                same="Same hours as the save"
               />
             </Total>
           }
           buttons={
-            <Flex direction="row" justify="between" align="center" gap="sm" wrap="wrap">
-              {/* As the public estimator's Reset: back to its starting estimate. It saves nothing,
-                so Undo changes still brings back the saved one */}
-              <Button
-                size="sm"
-                disabled={busy !== "" || view.code === startCode}
-                onClick={() => setCode(startCode)}
-              >
-                Reset
-              </Button>
-              <Link href={{ url: view.link, external: true }}>Public estimator</Link>
-            </Flex>
-          }
-        />
-        <StepBox
-          step={2}
-          title="Save to deal"
-          message={<MessageTag state={steps.save} />}
-          figure={
-            <Total label="On the deal" value={savedView ? hoursText(savedView.totalHours) : "—"}>
-              <NoteMore note={steps.save.note} more={steps.save.more} />
-            </Total>
-          }
-          buttons={
+            /* Both change the estimate on screen and save nothing: back to the saved one, or to
+               the public estimator's starting estimate, as its Reset */
             <Flex direction="row" gap="sm" wrap="wrap">
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={blocked || !changed}
-                onClick={() => void run("save")}
-              >
-                {busy === "save" ? "Saving…" : "Save estimate"}
-              </Button>
               <Button
                 size="sm"
                 disabled={busy !== "" || !changed || !savedCode}
@@ -208,25 +187,51 @@ function BuilderCard({ context, actions }: Props) {
               >
                 Undo changes
               </Button>
+              <Button
+                size="sm"
+                disabled={busy !== "" || view.code === startCode}
+                onClick={() => setCode(startCode)}
+              >
+                Reset
+              </Button>
+            </Flex>
+          }
+        />
+        <StepBox
+          step={2}
+          title="Save to deal"
+          mark={steps.marks.save}
+          message={<MessageTag state={steps.save} />}
+          figure={
+            <Total label="On the deal" value={savedView ? hoursText(savedView.totalHours) : "—"}>
+              <NoteMore note={steps.save.note} more={steps.save.more} />
+            </Total>
+          }
+          buttons={
+            /* In a row: a button alone in a column would stretch to the box's width */
+            <Flex direction="row">
+              <Button
+                size="sm"
+                variant={steps.marks.save === "next" ? "primary" : "secondary"}
+                disabled={blocked || !changed}
+                onClick={() => void run("save")}
+              >
+                {busy === "save" ? "Saving…" : "Save estimate"}
+              </Button>
             </Flex>
           }
         />
         <QuoteStep
-          view={view}
-          savedView={savedView}
+          estimate={savedView}
           deal={deal}
           state={steps.quote}
+          mark={steps.marks.quote}
           busy={busy === "quote"}
-          disabled={blocked}
+          disabled={blocked || changed || !savedView}
+          why={changed || !savedView ? "Save first" : null}
           onQuote={() => void run("quote")}
         />
       </StepRow>
-      {view.missing.length > 0 ? (
-        <Alert title="Hours missing" variant="warning">
-          Add hours to {view.missing.join(", ")}, or take it out, before you save.
-        </Alert>
-      ) : null}
-      <ResultAlert result={result} />
       <DesignBox view={view} act={act} />
 
       {/* HubSpot draws a tab's title once, so a new key draws the tabs again when a title
@@ -257,7 +262,9 @@ function BuilderCard({ context, actions }: Props) {
       </Flex>
 
       <Divider />
-      <SetupButton needed={setupNeeded} onDone={done} />
+      <CardFoot link={view.link}>
+        <SetupButton needed={setupNeeded} onDone={done} />
+      </CardFoot>
     </Flex>
   );
 }

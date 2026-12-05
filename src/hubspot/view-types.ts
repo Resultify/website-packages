@@ -205,10 +205,14 @@ export type QuoteState = {
 /** A step's message: a tag, and why on hover (null: nothing to add). */
 export type StepState = { tone: Tone; title: string; why: string | null };
 
+/** A step's mark before its name: done, the one to do next, or waiting for an earlier one. */
+export type Mark = "done" | "next" | "wait";
+
 /** What the built-in card's Save and Quote boxes say. The save's `note` is the short line under the
     hours on the deal, such as "Saved 3 Dec 2026"; `more` is its hover: the save's sentence, or
     "Saved with the draft quote, …" after a quote (null: nothing to add). */
 export type Steps = {
   save: StepState & { note: string; more: string | null };
   quote: StepState;
+  marks: { estimate: Mark; save: Mark; quote: Mark };
 };

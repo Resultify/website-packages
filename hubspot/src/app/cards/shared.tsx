@@ -38,6 +38,7 @@ import {
   dealProps,
   type EstimateView,
   lineItemProps,
+  type Mark,
   previewQuote,
   type PreviewLine,
   type Split,
@@ -84,8 +85,8 @@ export const dealPropNames = ["dealname", "deal_currency_code", ...Object.values
    discount, and the line items, which change the deal's amount and line count */
 const watchedProps = [dealProps.rate, dealProps.extra, "amount", "hs_num_of_associated_line_items"];
 
-/** The deal's own and the app's properties, and its line items. Read again after each action,
-    and when someone changes them elsewhere on the deal's page. */
+/** The deal's own and the app's properties, its line items and its quotes. Read again after each
+    action, and when someone changes them elsewhere on the deal's page. */
 export function useDeal(actions: Actions) {
   const record = useRecordPropertiesCurrent({ properties: dealPropNames });
   const items = useRecordAssociationsCurrent({
@@ -93,8 +94,15 @@ export function useDeal(actions: Actions) {
     properties: lineItemProps,
     pageSize: 100,
   });
+  /* The deal keeps the ID of the app's last draft quote, also after someone deletes that quote:
+     only a quote the deal still has counts */
+  const quotes = useRecordAssociationsCurrent({
+    toObjectType: "0-14",
+    properties: ["hs_status"],
+    pageSize: 100,
+  });
   const refetch = async () => {
-    await Promise.all([record.refetch(), items.refetch()]);
+    await Promise.all([record.refetch(), items.refetch(), quotes.refetch()]);
   };
   const latest = useRef(refetch);
   latest.current = refetch;
@@ -121,8 +129,19 @@ export function useDeal(actions: Actions) {
     id: String(item.toObjectId),
     properties: item.properties,
   }));
+  const savedQuote = record.properties[dealProps.quoteId] || null;
+  /* While the quotes load, or past the first 100, the deal's word stands */
+  const quoteId =
+    savedQuote &&
+    (quotes.isLoading ||
+      quotes.pagination.hasNextPage ||
+      quotes.results.some((quote) => String(quote.toObjectId) === savedQuote))
+      ? savedQuote
+      : null;
   return {
     properties: record.properties,
+    /** The app's last draft quote, while the deal still has it; null when it has none. */
+    quoteId,
     /** The deal's currency, or the account's when the deal has none; null until known. */
     currency: own ?? accountCurrency,
     isLoading: record.isLoading,
@@ -559,24 +578,24 @@ export function MessageTag({ state }: { state: StepState }) {
 
 /* ---------- The top of both cards: the hours by kind, and the work's three steps ---------- */
 
-/** A step's box, in zones split by lines: its name and a tag, its figure, its details, then its
-    buttons. Every box has a tag, always under its name (box 1 the package): beside it, a short tag
-    would fit in one box and a long one wrap in the next, and the first lines would not meet. A
-    Tile's content can't fill the Tile's height, so the buttons follow the content, not the box's
-    bottom. */
+/** A step's box, in zones split by lines: its mark and name with a tag, its figure with one line
+    under it, then its buttons. The same zones in all three boxes, so their lines meet. Every box
+    has a tag, always under its name (box 1 the package): beside it, a short tag would fit in one
+    box and a long one wrap in the next, and the first lines would not meet. A Tile's content
+    can't fill the Tile's height, so the buttons follow the content, not the box's bottom. */
 export function StepBox({
   step,
   title,
+  mark,
   message,
   figure,
-  details,
   buttons,
 }: {
   step: number;
   title: string;
+  mark: Mark;
   message?: ReactNode;
   figure: ReactNode;
-  details?: ReactNode;
   buttons: ReactNode;
 }) {
   return (
@@ -584,17 +603,12 @@ export function StepBox({
       <Flex direction="column" gap="md">
         <Flex direction="column" gap="sm">
           <Flex direction="column" gap="xs" align="start">
-            <StepHead step={step} title={title} />
+            <StepHead step={step} title={title} mark={mark} />
             {message}
           </Flex>
           <Divider size="extra-small" />
           {figure}
           <Divider size="extra-small" />
-          {details ? (
-            <Flex direction="column" gap="sm" align="start">
-              {details}
-            </Flex>
-          ) : null}
         </Flex>
         {buttons}
       </Flex>
@@ -613,9 +627,23 @@ export function StepRow({ children }: { children: ReactNode }) {
   );
 }
 
-/** "1. Estimate": the steps are done in this order. */
-function StepHead({ step, title }: { step: number; title: string }) {
-  return <Text inline format={{ fontWeight: "demibold" }}>{`${step}. ${title}`}</Text>;
+/** "✓ 1. Estimate": the steps are done in this order, and the mark says which are done (a green
+    circle with a tick), which is next (a filled circle) and which wait for an earlier one (an
+    empty circle). Three circles of one size: HubSpot's "success" icon is a thin tick, lighter
+    than the filled circle. */
+function StepHead({ step, title, mark }: { step: number; title: string; mark: Mark }) {
+  return (
+    <Flex direction="row" gap="xs" align="center">
+      {mark === "done" ? (
+        <Icon name="checkCircle" color="success" size="sm" screenReaderText="Done:" />
+      ) : mark === "next" ? (
+        <Icon name="circleFilled" size="sm" screenReaderText="Next:" />
+      ) : (
+        <Icon name="circleHollow" size="sm" screenReaderText="Waiting:" />
+      )}
+      <Text inline format={{ fontWeight: "demibold" }}>{`${step}. ${title}`}</Text>
+    </Flex>
+  );
 }
 
 /** A total: its label, the figure, and its change since the save under it. Left-aligned as the
@@ -640,24 +668,25 @@ export function Total({
   );
 }
 
-/** How far the estimate on screen is from the one saved on the deal, always one line, so the box
-    keeps its height. Text can't take a colour, an icon can: a yellow arrow while the change is not
-    saved (yellow: something to do, as the "Unsaved changes" tag), a green tick when the
-    save has it. HubSpot's StatisticsTrend outside Statistics puts its arrow on a line of its own. */
+/** How far the estimate on screen is from the one saved on the deal, "170h less", always one
+    line, so the box keeps its height: the text has about 118px in a card of 612px (a 1440px
+    window with the right sidebar open), and "170h less than the deal" took two lines there. Box
+    2 beside it shows the deal's hours. Text can't take a colour, an icon can: a yellow
+    arrow while the change is not saved (yellow: something to do, as the "Unsaved changes" tag), a
+    green tick when the deal has it. HubSpot's StatisticsTrend outside Statistics puts its arrow on
+    a line of its own. */
 export function SinceSave({
   change,
   text,
-  same,
 }: {
   change: number | null;
   text: (amount: number) => string;
-  same: string;
 }) {
   const rounded = change === null ? null : Math.round(change * 100) / 100;
   if (rounded === null) {
     return (
       <Text inline variant="microcopy">
-        Nothing saved yet
+        Not saved yet
       </Text>
     );
   }
@@ -671,7 +700,9 @@ export function SinceSave({
     <Flex direction="row" gap="xs" align="center">
       {icon}
       <Text inline variant="microcopy">
-        {rounded === 0 ? same : `${text(Math.abs(rounded))} since the save`}
+        {rounded === 0
+          ? "Same hours"
+          : `${text(Math.abs(rounded))} ${rounded > 0 ? "more" : "less"}`}
       </Text>
     </Flex>
   );
@@ -779,44 +810,53 @@ function Move({ change }: { change: number | null }) {
   return <Tag variant="warning">{`${rounded > 0 ? "+" : "−"}${hoursText(Math.abs(rounded))}`}</Tag>;
 }
 
-/** Step 3: the quote total at the deal's rate and extra discount, its change since the save (or
-    a note, in card A), the draft quote's state, and Create quote. Whole amounts: with cents, "14,920.00 USD" is wider than
-    the box at 1440px; the Quote tab keeps the cents. */
+/** Step 3: the draft quote's state, the total that Create quote gives (the deal's estimate at the
+    deal's rate and extra discount), and Create quote, with why it is greyed out beside it. Whole
+    amounts: with cents, "14,920.00 USD" is wider than the box at 1440px; the Quote tab keeps the
+    cents. */
 export function QuoteStep({
-  view,
-  savedView,
+  estimate,
   deal,
   state,
+  mark,
   busy,
   disabled,
+  why,
   onQuote,
-  note,
 }: {
-  /** The estimate; null when there is none yet. */
-  view: EstimateView | null;
-  savedView: EstimateView | null;
+  /** The estimate on the deal, which the quote is made from; null when the deal has none. */
+  estimate: EstimateView | null;
   deal: Deal;
   state: Steps["quote"];
+  mark: Mark;
   busy: boolean;
   disabled: boolean;
+  /** Why Create quote is greyed out, such as "Save first"; null when it isn't. */
+  why: string | null;
   onQuote: () => void;
-  /** Under the total, instead of its change since the save. */
-  note?: string;
 }) {
   const props = deal.properties;
   const currency = deal.currency;
-  const preview = view ? dealPreview(view.code, deal) : null;
-  const savedPreview = savedView ? dealPreview(savedView.code, deal) : null;
+  const preview = estimate ? dealPreview(estimate.code, deal) : null;
   const rate = number(props[dealProps.rate]);
   const extra = number(props[dealProps.extra]);
-  const terms = [
-    rate ? `${rate.toLocaleString("en-GB")}${currency ? ` ${currency}` : ""} an hour` : null,
-    extra ? `${extra}% extra discount` : null,
-  ].filter((part) => part !== null);
+  /* One short line under the total, as the other boxes' line under their hours, so the lines
+     between the zones meet: "100 USD an hour", or "100 USD/h, 10% off" with an extra discount.
+     That fits the narrowest box, 147px of text at 1440px with the record's sidebar open */
+  const perHour = rate ? `${rate.toLocaleString("en-GB")}${currency ? ` ${currency}` : ""}` : null;
+  const terms =
+    perHour && extra
+      ? `${perHour}/h, ${extra}% off`
+      : perHour
+        ? `${perHour} an hour`
+        : extra
+          ? `No rate yet, ${extra}% off`
+          : "No rate yet";
   return (
     <StepBox
       step={3}
       title="Draft quote"
+      mark={mark}
       message={<MessageTag state={state} />}
       figure={
         <Total
@@ -825,44 +865,37 @@ export function QuoteStep({
         >
           {!preview ? (
             <Text inline variant="microcopy">
-              No estimate yet
+              No estimate on the deal yet
             </Text>
           ) : !preview.ok ? (
             <Text inline variant="microcopy">
               {/* The rate, or an Extra discount % above what the AI discount leaves */}
               {preview.problem} See the Quote tab.
             </Text>
-          ) : note ? (
-            <Text inline variant="microcopy">
-              {note}
-            </Text>
           ) : (
-            <SinceSave
-              change={savedPreview?.ok ? preview.total - savedPreview.total : null}
-              text={(amount) => money(amount, currency, false)}
-              same="Same total as the save"
-            />
+            <Text inline variant="microcopy">
+              {terms}
+            </Text>
           )}
         </Total>
       }
-      details={
-        /* The rate and the extra discount: on one row when the box is wide enough, else a line
-           each. A no-break space after the comma, not a gap: a space wide, so the row fits a box
-           of 300px, and at a line's end it shows nothing */
-        <Flex direction="row" gap="flush" wrap="wrap">
-          {(terms.length > 0 ? terms : ["No rate yet"]).map((term, index, all) => (
-            <Text inline variant="microcopy" key={term}>
-              {index < all.length - 1 ? `${term}, ` : term}
-            </Text>
-          ))}
-        </Flex>
-      }
       buttons={
-        /* In a row: a button alone in a column would stretch to the box's width */
-        <Flex direction="row">
-          <Button size="sm" disabled={disabled} onClick={onQuote}>
+        /* In a row: a button alone in a column would stretch to the box's width. Primary while
+           the quote is the next step */
+        <Flex direction="row" gap="sm" align="center" wrap="wrap">
+          <Button
+            size="sm"
+            variant={mark === "next" ? "primary" : "secondary"}
+            disabled={disabled}
+            onClick={onQuote}
+          >
             {busy ? "Making the quote…" : "Create quote"}
           </Button>
+          {why ? (
+            <Text inline variant="microcopy">
+              {why}
+            </Text>
+          ) : null}
         </Flex>
       }
     />
@@ -922,11 +955,23 @@ export function SetupButton({
       </Text>
     </Flex>
   ) : (
-    <Flex direction="row" gap="xs" align="center">
+    <Inline gap="xs" align="center">
       <Text variant="microcopy">App set up.</Text>
       <Button size="xs" variant="secondary" disabled={busy} onClick={run}>
         {busy ? "Setting up…" : "Run setup again"}
       </Button>
-    </Flex>
+    </Inline>
+  );
+}
+
+/** The card's last line: the setup, then a link to the estimate in the public estimator (none
+    while there is no estimate). The link is no step of the work, so it is not in the boxes.
+    Inline, not Flex: a Flex grows to the whole line and pushed the link under it. */
+export function CardFoot({ link, children }: { link: string | null; children: ReactNode }) {
+  return (
+    <Inline gap="md" align="center">
+      {children}
+      {link ? <Link href={{ url: link, external: true }}>Public estimator</Link> : null}
+    </Inline>
   );
 }

@@ -8,7 +8,6 @@ import {
   Button,
   Divider,
   Flex,
-  Link,
   LoadingSpinner,
   Tab,
   Tabs,
@@ -29,6 +28,7 @@ import {
   type ActionResult,
   type Actions,
   Breakdown,
+  CardFoot,
   callFunction,
   hoursText,
   KindStrip,
@@ -131,35 +131,40 @@ function WindowCard({ context, actions }: Props) {
   /* The card shows only the saved estimate: nothing on screen differs from the save */
   const steps = stepStates({
     status: props[dealProps.status],
-    quoteId: props[dealProps.quoteId],
+    quoteId: deal.quoteId,
     savedHours: view ? view.totalHours : null,
     changed: false,
+    savesHere: false,
   });
 
   return (
     <Flex direction="column" gap="sm">
-      {/* As the built-in card: the hours by kind, then the three steps. No moves since the save:
-          the card shows the save itself */}
+      {/* As the built-in card: the last action's message, the hours by kind, then the three
+          steps. No moves since the save: the card shows the save itself */}
+      <ResultAlert result={result} />
       {view ? <KindStrip view={view} savedView={null} /> : null}
-      {/* What the card is doing shows on its button, not as a line that comes and goes: a press
-          never moves the boxes */}
+      {/* What the card is doing shows on its button. The filled button is the next step's */}
       <StepRow>
         <StepBox
           step={1}
           title="Estimate"
+          mark={steps.marks.estimate}
           message={view ? <PackageTag view={view} /> : <Tag>No estimate yet</Tag>}
           figure={
+            /* One short line under the hours, as in the other boxes, so the lines between the
+               zones meet: "Change it in the estimator" took two lines in a box of 147px */
             <Total label="Total hours" value={view ? hoursText(view.totalHours) : "—"}>
               <Text inline variant="microcopy">
-                {view ? "Change it in the estimator" : "Make it in the estimator"}
+                {view ? "Edit in the estimator" : "Not made yet"}
               </Text>
             </Total>
           }
           buttons={
-            <Flex direction="row" justify="between" align="center" gap="sm" wrap="wrap">
+            /* In a row: a button alone in a column would stretch to the box's width */
+            <Flex direction="row">
               <Button
                 size="sm"
-                variant="primary"
+                variant={steps.marks.estimate === "next" ? "primary" : "secondary"}
                 disabled={busy !== ""}
                 onClick={() => void openWindow()}
               >
@@ -169,15 +174,13 @@ function WindowCard({ context, actions }: Props) {
                     ? "Reading the save…"
                     : "Open estimator"}
               </Button>
-              {view ? (
-                <Link href={{ url: view.link, external: true }}>Public estimator</Link>
-              ) : null}
             </Flex>
           }
         />
         <StepBox
           step={2}
           title="Save to deal"
+          mark={steps.marks.save}
           message={<MessageTag state={steps.save} />}
           figure={
             <Total label="On the deal" value={view ? hoursText(view.totalHours) : "—"}>
@@ -185,24 +188,24 @@ function WindowCard({ context, actions }: Props) {
             </Total>
           }
           buttons={
-            /* The save is the estimator's: its Save to deal button, in the window */
+            /* The save is the estimator's: its Save to deal button, in the window. At most two
+               lines in a narrow box, as high as a button: a third line made every box taller */
             <Text inline variant="microcopy">
-              Save to deal in the estimator saves it here
+              The estimator saves it here
             </Text>
           }
         />
         <QuoteStep
-          view={view}
-          savedView={null}
+          estimate={view}
           deal={deal}
           state={steps.quote}
+          mark={steps.marks.quote}
           busy={busy === "quote"}
           disabled={busy !== "" || !saved}
+          why={saved ? null : "Save first"}
           onQuote={() => void run("quote", { action: "quote", dealId })}
-          note="From the estimate on the deal"
         />
       </StepRow>
-      <ResultAlert result={result} />
 
       {/* As in the built-in card, the tabs are only the bar, and the open tab's content sits under
           it: as wide as the card, not inside the tab panel's padding. HubSpot keeps a tab title as
@@ -222,14 +225,16 @@ function WindowCard({ context, actions }: Props) {
       ) : null}
 
       <Divider />
-      <SetupButton
-        needed={setupNeeded}
-        onDone={(answer) => {
-          setResult(answer);
-          setSetupNeeded(!!answer.setupNeeded);
-          if (answer.formId) setFormId(answer.formId);
-        }}
-      />
+      <CardFoot link={view ? view.link : null}>
+        <SetupButton
+          needed={setupNeeded}
+          onDone={(answer) => {
+            setResult(answer);
+            setSetupNeeded(!!answer.setupNeeded);
+            if (answer.formId) setFormId(answer.formId);
+          }}
+        />
+      </CardFoot>
     </Flex>
   );
 }

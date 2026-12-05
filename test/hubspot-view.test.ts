@@ -368,30 +368,46 @@ describe("the built-in card's Save and Quote boxes", () => {
   const quoted = `${statusStarts.quoted} 3 Dec 2026, 16:20 UTC: 23 lines, 9,180.00 USD.`;
   const notDone = `${statusStarts.notDone} 3 Dec 2026, 16:30 UTC: Hourly rate is empty.`;
   const steps = (status: string | null, quoteId: string | null, changed: boolean) =>
-    stepStates({ status, quoteId, savedHours: 93, changed });
+    stepStates({ status, quoteId, savedHours: 93, changed, savesHere: true });
 
-  test("nothing saved: both steps to do", () => {
-    const { save, quote } = stepStates({
+  test("nothing saved: the save is next, the quote waits for it", () => {
+    const { save, quote, marks } = stepStates({
       status: null,
       quoteId: null,
       savedHours: null,
       changed: true,
+      savesHere: true,
     });
     expect(save).toMatchObject({ tone: "warning", title: "Not saved yet", why: null });
     expect(save).toMatchObject({ note: "Nothing saved yet", more: null });
     expect(quote).toMatchObject({ tone: "default", title: "No quote yet" });
+    expect(marks).toEqual({ estimate: "done", save: "next", quote: "wait" });
+  });
+
+  test("card A with nothing saved: the estimate is next, in the estimator", () => {
+    const { marks } = stepStates({
+      status: null,
+      quoteId: null,
+      savedHours: null,
+      changed: false,
+      savesHere: false,
+    });
+    expect(marks).toEqual({ estimate: "next", save: "wait", quote: "wait" });
   });
 
   test("saved after the last quote: the quote is older, and the save has its time", () => {
-    const { save, quote } = steps(saved, "4563", false);
+    const { save, quote, marks } = steps(saved, "4563", false);
     expect(save).toMatchObject({ tone: "success", title: "Saved" });
     /* The day under the hours; the deal's whole sentence on hover */
     expect(save).toMatchObject({ why: null, note: "Saved 3 Dec 2026", more: saved });
     expect(quote).toMatchObject({ tone: "warning", title: "Out of date" });
+    /* What Create quote does to the old quote */
+    expect(quote.why).toContain("deletes this one if it is still a draft");
+    expect(marks).toEqual({ estimate: "done", save: "done", quote: "next" });
   });
 
-  test("quoted, then changed on screen: both steps to do again", () => {
-    const { save, quote } = steps(quoted, "4563", true);
+  test("quoted, then changed on screen: the save is next, the quote still matches the deal", () => {
+    const { save, quote, marks } = steps(quoted, "4563", true);
     expect(save).toMatchObject({ tone: "warning", title: "Unsaved changes" });
     /* The last action was the quote: the save's own time is not known, the quote's is */
     expect(save).toMatchObject({
@@ -401,23 +417,30 @@ describe("the built-in card's Save and Quote boxes", () => {
     });
     /* No time known: no hover */
     expect(steps(notDone, "4563", false).save).toMatchObject({ note: "Saved earlier", more: null });
-    expect(quote).toMatchObject({ tone: "warning", title: "Out of date" });
+    expect(quote).toMatchObject({ tone: "success", title: "Matches the deal" });
+    expect(marks).toEqual({ estimate: "done", save: "next", quote: "wait" });
+    /* Saved after the quote, then changed: the quote is older than the deal's estimate */
+    expect(steps(saved, "4563", true).quote).toMatchObject({ title: "Out of date" });
+  });
+
+  test("a quote someone deleted: no quote, and the quote is next again", () => {
+    /* The deal still names the quote, but no longer has it: the card passes no ID */
+    const { save, quote, marks } = steps(quoted, null, false);
+    expect(quote).toMatchObject({ tone: "default", title: "No quote yet" });
+    expect(save).toMatchObject({ note: "Saved earlier", more: null });
+    expect(marks).toEqual({ estimate: "done", save: "done", quote: "next" });
   });
 
   test("quoted and unchanged: done, the sentence on hover", () => {
-    expect(steps(quoted, "4563", false).quote).toEqual({
-      tone: "success",
-      title: "Draft quote ready",
-      why: quoted,
-    });
+    const { quote, marks } = steps(quoted, "4563", false);
+    expect(quote).toEqual({ tone: "success", title: "Draft quote ready", why: quoted });
+    expect(marks).toEqual({ estimate: "done", save: "done", quote: "done" });
   });
 
-  test("a quote that failed: red, with the reason on hover", () => {
-    expect(steps(notDone, "4563", false).quote).toEqual({
-      tone: "error",
-      title: "Not done",
-      why: notDone,
-    });
+  test("a quote that failed: red, with the reason on hover, and next again", () => {
+    const { quote, marks } = steps(notDone, "4563", false);
+    expect(quote).toEqual({ tone: "error", title: "Not done", why: notDone });
+    expect(marks.quote).toBe("next");
   });
 });
 

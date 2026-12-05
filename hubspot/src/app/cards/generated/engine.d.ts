@@ -33,4 +33,5 @@ export declare function stepStates(input: {
   quoteId: string | null | undefined;
   savedHours: number | null;
   changed: boolean;
+  savesHere: boolean;
 }): Steps;

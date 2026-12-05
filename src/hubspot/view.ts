@@ -83,6 +83,7 @@ import type {
   EstimateView,
   FeaturesPart,
   Fold,
+  Mark,
   PreviewLine,
   QuotePreview,
   QuoteState,
@@ -748,9 +749,10 @@ function statusParts(status: string): { when: string | null; what: string } {
   };
 }
 
-/** What the built-in card's Save and Quote boxes say: the deal's estimate and draft quote, against
-    the estimate on screen. The deal keeps only its last action's sentence, so the save's time
-    shows only while that action was a save. */
+/** What the three step boxes say: the deal's estimate and draft quote, against the estimate on
+    screen. The deal keeps only its last action's sentence, so the save's time shows only while
+    that action was a save. A quote is made from the estimate on the deal, so it waits for the
+    save, and changes on screen don't make it out of date. */
 export function stepStates(input: {
   status: string | null | undefined;
   quoteId: string | null | undefined;
@@ -758,8 +760,11 @@ export function stepStates(input: {
   savedHours: number | null;
   /** The estimate on screen is not the saved one. */
   changed: boolean;
+  /** The card saves the estimate itself (the built-in card). Card A's estimator window saves it,
+      so there the estimate is the step to do while nothing is saved. */
+  savesHere: boolean;
 }): Steps {
-  const { status, quoteId, savedHours, changed } = input;
+  const { status, quoteId, savedHours, changed, savesHere } = input;
   const last = status ? statusParts(status) : { when: null, what: "" };
   const savedLast = !!status?.startsWith(statusStarts.saved);
   const quoted =
@@ -767,11 +772,11 @@ export function stepStates(input: {
 
   /* When the deal's estimate was saved: the day under the hours, the time on hover. The deal keeps
      only its last action's sentence: the save's own time is known only when the save was the last
-     action. A quote saves the estimate first, so it was on the deal by then. After a save, the
-     hover is the save's own sentence; after a quote, only when the estimate was saved: the quote's
-     lines and total are box 3's */
+     action. A quote is made from the estimate on the deal, so it was there by then; once someone
+     deleted that quote, nothing says when. After a save, the hover is the save's own sentence;
+     after a quote, only when the estimate was saved: the quote's lines and total are box 3's */
   const day = last.when?.split(",")[0] ?? null;
-  const known = !!status && !!day && (savedLast || quoted);
+  const known = !!status && !!day && (savedLast || (quoted && !!quoteId));
   const note = !known
     ? "Saved earlier"
     : savedLast
@@ -795,18 +800,37 @@ export function stepStates(input: {
           more,
         };
 
-  const quoteStep: StepState = status?.startsWith(statusStarts.notDone)
-    ? { tone: "error", title: "Not done", why: status }
+  /* Saved since the last quote: the quote has an earlier estimate. Changes on screen alone leave
+     the quote as the deal's estimate */
+  const failed = !!status?.startsWith(statusStarts.notDone);
+  const quoteStep: StepState = failed
+    ? { tone: "error", title: "Not done", why: status ?? null }
     : !quoteId
       ? { tone: "default", title: "No quote yet", why: null }
-      : savedLast || changed
+      : savedLast
         ? {
             tone: "warning",
             title: "Out of date",
-            why: "The draft quote was made from an earlier estimate. Create quote makes a new one.",
+            why: "Made from an earlier estimate. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays.",
           }
-        : quoted
-          ? { tone: "success", title: "Draft quote ready", why: status }
-          : { tone: "default", title: "Draft quote", why: status ?? null };
-  return { save, quote: quoteStep };
+        : quoted && changed
+          ? {
+              tone: "success",
+              title: "Matches the deal",
+              why: "Made from the estimate on the deal. Save your changes first, then Create quote makes a new one.",
+            }
+          : quoted
+            ? { tone: "success", title: "Draft quote ready", why: status }
+            : { tone: "default", title: "Draft quote", why: status ?? null };
+
+  /* The built-in card always has an estimate on screen, so its step 1 is done; card A has one only
+     once it is saved. The quote is next once the deal has the estimate on screen, and done while
+     the quote has the deal's estimate */
+  const saveMark: Mark = savedHours !== null && !changed ? "done" : savesHere ? "next" : "wait";
+  const marks: Steps["marks"] = {
+    estimate: savedHours === null && !savesHere ? "next" : "done",
+    save: saveMark,
+    quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast ? "next" : "done",
+  };
+  return { save, quote: quoteStep, marks };
 }

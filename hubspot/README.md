@@ -17,8 +17,9 @@ The project file is `hsproject.json` at the repo root; the app is in
    kind, then the three boxes. Box 1 has **Open estimator**; box 2 shows the
    save, which the estimator's **Save to deal** makes; box 3 has **Create
    quote**. As the card shows only the saved estimate, nothing has a yellow
-   change tag. Under them, two tabs like card B's: Hours, and Quote with a
-   preview of the quote.
+   change tag. As in card B, each box has one short line under its figure, so
+   the lines between the parts meet. Under them, two tabs like card B's: Hours,
+   and Quote with a preview of the quote.
 2. **Card B, "Website estimate (built in)"**: the estimator made of HubSpot's
    own inputs. On top, the total: each kind of hours (Design, Build, Content,
    Project) and the AI discount side by side, each
@@ -29,23 +30,33 @@ The project file is `hsproject.json` at the repo root; the app is in
    of 564px, else two in a row and the third under the first. The card is
    658, 728 or 817px wide in a 1280, 1366 or 1440px window, and 398, 465 or
    536px with the record's right sidebar open. Each has the same parts, split by
-   lines: the step with its tag under it, a big figure, the details, the
-   buttons.
-   1. Estimate: the package as a tag (why, on hover); the total hours and how
-      far they moved since the save; **Reset** (back to the estimator's starting
-      estimate; it saves nothing) and a link to the public estimator. The
-      HubSpot edition the site needs is in the quote and the Quote tab.
+   lines: a mark and the step, its tag under it, a big figure with one line
+   under it, the buttons. The mark says where the work is: a green tick for a step that
+   is done, a filled circle for the next one, an empty circle for one that
+   waits for an earlier step. The next step's button is the filled one.
+   1. Estimate: the package as a tag (why, on hover); the hours on screen and
+      how far they are from the deal ("170h less"); **Undo changes** (back to
+      the saved estimate) and **Reset** (back to the estimator's starting
+      estimate). Neither saves anything. The HubSpot edition the site needs is
+      in the quote and the Quote tab.
    2. Save to deal: whether the estimate on screen is saved, the hours on the
       deal with the day they were saved or used in the draft quote (the time on
-      the ⓘ's hover), **Save estimate** and **Undo changes**
-      (back to the saved estimate).
-   3. Draft quote: the draft quote's state (why, on hover), the quote total in
-      whole amounts and how far it moved since the save, the rate and the extra
-      discount (one row, or a line each in a narrow box), and **Create quote**. Amounts are in the deal's
+      the ⓘ's hover), and **Save estimate**.
+   3. Draft quote: the draft quote's state (why, on hover), the total that the
+      estimate on the deal gives in whole amounts, under it the rate and the
+      extra discount on one short line ("100 USD/h, 10% off"), and **Create
+      quote**. A draft quote that someone deleted from the deal counts as none:
+      the tag says "No quote yet".
+      The quote is made from the estimate on the deal, so **Create quote** is
+      greyed out, with "Save first" beside it, until the estimate on screen is
+      saved. It makes a new draft quote, and deletes the last one if that is
+      still a draft; a quote that was sent stays. Amounts are in the deal's
       currency, or in the account's when the deal has none, as its quote gets.
 
-   In the boxes, a change the save doesn't have yet has a yellow arrow; once
-   saved, a green tick. Under the boxes, the design in a box of its own: a
+   In box 1, a change the save doesn't have yet has a yellow arrow; once
+   saved, a green tick. The last action's message ("Done", "Not done") and
+   "Hours missing" show above the hours by kind. Under the boxes, the design
+   in a box of its own: a
    button for each, with the total hours it would give, the chosen one ticked,
    and its note. It sits above the tabs, so a new design shows in the total at
    the top and in the open tab. Then a tab
@@ -77,6 +88,9 @@ The project file is `hsproject.json` at the repo root; the app is in
    kind: yellow Design, grey Build, green Content, blue Project. Dots are only
    for kinds: messages are coloured tags, green when done, yellow when there is
    something to do, red when it failed.
+
+Both cards end with one line: "App set up." with **Run setup again**, and a
+link that opens the estimate in the public estimator.
 
 3. **The function `estimate_actions`**: the code on HubSpot's servers that both
    cards call. It saves an estimate, finds the window's save, makes the quote,
@@ -171,8 +185,8 @@ its name in the CLI.
 2. Card B: set Hourly rate (in the Quote tab), choose an estimate, press **Save
    estimate**, then **Create quote**. The deal's Quotes card shows the
    draft. Estimate status says what happened.
-3. Add a line item to the deal by hand, change the estimate, make a quote
-   again: the old draft is gone, the hand line is in the new one.
+3. Add a line item to the deal by hand, change the estimate, save it and make
+   a quote again: the old draft is gone, the hand line is in the new one.
 4. Card A: **Open estimator**, change something, press **Save to deal** in the
    estimator. The window closes and the card shows the saved estimate.
 

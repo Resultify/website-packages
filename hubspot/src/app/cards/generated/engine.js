@@ -3266,12 +3266,12 @@ function statusParts(status) {
   };
 }
 function stepStates(input) {
-  const { status, quoteId, savedHours, changed } = input;
+  const { status, quoteId, savedHours, changed, savesHere } = input;
   const last = status ? statusParts(status) : { when: null, what: "" };
   const savedLast = !!status?.startsWith(statusStarts.saved);
   const quoted = !!status && (status.startsWith(statusStarts.quoted) || /^Draft quote \d+ made /.test(status));
   const day = last.when?.split(",")[0] ?? null;
-  const known = !!status && !!day && (savedLast || quoted);
+  const known = !!status && !!day && (savedLast || quoted && !!quoteId);
   const note = !known ? "Saved earlier" : savedLast ? `Saved ${day}` : `Used in the draft quote, ${day}`;
   const more = !known ? null : savedLast ? status : `Saved with the draft quote, ${last.when}.`;
   const save = savedHours === null ? {
@@ -3285,12 +3285,23 @@ function stepStates(input) {
     note,
     more
   };
-  const quoteStep = status?.startsWith(statusStarts.notDone) ? { tone: "error", title: "Not done", why: status } : !quoteId ? { tone: "default", title: "No quote yet", why: null } : savedLast || changed ? {
+  const failed = !!status?.startsWith(statusStarts.notDone);
+  const quoteStep = failed ? { tone: "error", title: "Not done", why: status ?? null } : !quoteId ? { tone: "default", title: "No quote yet", why: null } : savedLast ? {
     tone: "warning",
     title: "Out of date",
-    why: "The draft quote was made from an earlier estimate. Create quote makes a new one."
+    why: "Made from an earlier estimate. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays."
+  } : quoted && changed ? {
+    tone: "success",
+    title: "Matches the deal",
+    why: "Made from the estimate on the deal. Save your changes first, then Create quote makes a new one."
   } : quoted ? { tone: "success", title: "Draft quote ready", why: status } : { tone: "default", title: "Draft quote", why: status ?? null };
-  return { save, quote: quoteStep };
+  const saveMark = savedHours !== null && !changed ? "done" : savesHere ? "next" : "wait";
+  const marks = {
+    estimate: savedHours === null && !savesHere ? "next" : "done",
+    save: saveMark,
+    quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast ? "next" : "done"
+  };
+  return { save, quote: quoteStep, marks };
 }
 
 // src/hubspot/card-engine.ts
