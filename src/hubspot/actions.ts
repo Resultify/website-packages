@@ -3,7 +3,7 @@
    prepare  finds the form the estimator window saves through (card A opens the window with it)
    window   finds the save the estimator window sent for this deal, and saves that estimate
    save     saves an estimate to the deal: its link, hours and package
-   quote    makes the estimate's line items and a new draft quote (and saves a link first, if given)
+   quote    makes the line items and a new draft quote from the estimate saved on the deal
    setup    makes the deal properties and the form, and checks HubSpot's line item properties
    currency the account's own currency: a deal with none of its own gets it in its quote
 
@@ -95,7 +95,7 @@ export async function runAction(
       case "window":
         return await fromWindow(api, dealId, input.session ?? "", input.formId, now);
       case "quote":
-        return await makeQuote(api, dealId, input.link, now);
+        return await makeQuote(api, dealId, now);
       default:
         return { ok: false, message: `Unknown action: ${String(input.action)}.` };
     }
@@ -400,16 +400,9 @@ async function oldQuote(api: HubSpotApi, dealId: string, quoteId: string): Promi
   }
 }
 
-async function makeQuote(
-  api: HubSpotApi,
-  dealId: string,
-  link: string | undefined,
-  now: Date,
-): Promise<ActionResult> {
-  if (link) {
-    const saved = await save(api, dealId, link, now);
-    if (!saved.ok) return saved;
-  }
+/** Only from the estimate saved on the deal: the cards save it first, with Save estimate or the
+    estimator's Save to deal. */
+async function makeQuote(api: HubSpotApi, dealId: string, now: Date): Promise<ActionResult> {
   const deal = await readDeal(api, dealId);
   const notDone = async (problem: string): Promise<ActionResult> => {
     const message = `${statusStarts.notDone} ${stamp(now)}: ${problem}`;

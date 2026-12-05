@@ -2672,7 +2672,7 @@ async function runAction(api, input, now) {
       case "window":
         return await fromWindow(api, dealId, input.session ?? "", input.formId, now);
       case "quote":
-        return await makeQuote(api, dealId, input.link, now);
+        return await makeQuote(api, dealId, now);
       default:
         return { ok: false, message: `Unknown action: ${String(input.action)}.` };
     }
@@ -2893,12 +2893,7 @@ async function oldQuote(api, dealId, quoteId) {
     throw error;
   }
 }
-async function makeQuote(api, dealId, link, now) {
-  if (link) {
-    const saved = await save(api, dealId, link, now);
-    if (!saved.ok)
-      return saved;
-  }
+async function makeQuote(api, dealId, now) {
   const deal = await readDeal(api, dealId);
   const notDone = async (problem) => {
     const message = `${statusStarts.notDone} ${stamp(now)}: ${problem}`;

@@ -476,11 +476,11 @@ describe("quote", () => {
     expect(hub.quotes.has(theirs.quoteId ?? "")).toBe(true);
   });
 
-  test("with a link: saves it first", async () => {
+  test("a link in the call: not saved, the quote comes from the deal's estimate", async () => {
     const deal = ready({ [dealProps.link]: "" });
     const result = await run({ action: "quote", dealId: deal, link: aiCode });
-    expect(result.ok).toBe(true);
-    expect(hub.deals.get(deal)?.properties[dealProps.link]).toBe(link);
+    expect(result.ok).toBe(false);
+    expect(hub.deals.get(deal)?.properties[dealProps.link]).toBe("");
   });
 
   for (const [name, extra, contacts, problem] of [
