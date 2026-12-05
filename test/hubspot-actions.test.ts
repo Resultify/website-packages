@@ -246,6 +246,17 @@ describe("save", () => {
     );
   });
 
+  test("the same estimate again: the deal keeps its sentence", async () => {
+    hub.setUp();
+    const deal = hub.addDeal({ dealname: "Acme" });
+    await run({ action: "save", dealId: deal, link: aiCode });
+    const saved = hub.deals.get(deal)?.properties ?? {};
+    saved[dealProps.status] = "Draft quote made 1 Dec 2026, 14:00 UTC: 30 lines.";
+    const again = await run({ action: "save", dealId: deal, link: aiCode });
+    expect(again).toMatchObject({ ok: true, message: "The deal already has this estimate." });
+    expect(saved[dealProps.status]).toBe("Draft quote made 1 Dec 2026, 14:00 UTC: 30 lines.");
+  });
+
   test("before the setup: the card is told to run it", async () => {
     const deal = hub.addDeal({ dealname: "Acme" });
     const result = await run({ action: "save", dealId: deal, link: aiCode });
