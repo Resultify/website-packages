@@ -259,7 +259,7 @@ function BuilderCard({ context, actions }: Props) {
         {tab === "features" ? <FeaturesTab view={view} act={act} /> : null}
         {tab === "add" ? <AddTab view={view} act={act} /> : null}
         {tab === "hours" ? <Breakdown view={view} /> : null}
-        {tab === "quote" ? <QuoteTab code={view.code} deal={deal} /> : null}
+        {tab === "quote" ? <QuoteTab code={view.code} deal={deal} unsaved={changed} /> : null}
       </Flex>
 
       <Divider />

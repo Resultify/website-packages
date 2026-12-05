@@ -476,13 +476,29 @@ function previewRows(lines: readonly PreviewLine[]) {
 
 /** The deal's rate and extra discount, and the draft quote's lines before it is made: the
     estimate's by group, then the ones people added to the deal, as the quote will list them. */
-export function QuoteTab({ code, deal }: { code: string; deal: Deal }) {
+/** The quote's preview, from the estimate it is given. `unsaved`: the built-in card gives the
+    estimate on screen, which Create quote doesn't use until it is saved; the tab says so. */
+export function QuoteTab({
+  code,
+  deal,
+  unsaved = false,
+}: {
+  code: string;
+  deal: Deal;
+  unsaved?: boolean;
+}) {
   const currency = deal.currency;
   const [refreshing, setRefreshing] = useState(false);
   const preview = dealPreview(code, deal);
   const byHand = preview.ok ? preview.lines.filter((line) => line.byHand).length : 0;
   return (
     <Flex direction="column" gap="sm">
+      {unsaved ? (
+        <Text>
+          The estimate on screen, not saved yet. Create quote uses the estimate on the deal: save
+          first.
+        </Text>
+      ) : null}
       <DealInputs />
       {!preview.ok ? (
         <Alert title="No quote yet" variant="info">
