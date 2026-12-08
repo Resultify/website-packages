@@ -153,7 +153,9 @@ function BuilderCard({ context, actions }: Props) {
     dealTotal: dealTotal(savedView, deal),
   });
   const blocked = busy !== "" || view.missing.length > 0;
-  /* The draft quote has the deal's estimate and its total now: a new one would be the same */
+  /* The draft quote has the deal's estimate and its total now: a new one would be the same.
+     Left as is: only the total is compared, so a new currency, deal name or contact with the
+     same total keeps Create quote greyed out until the rate or the estimate changes. */
   const upToDate = steps.marks.quote === "done" && steps.quoteSame;
 
   return (
