@@ -24,16 +24,17 @@ class FakeHubSpot {
   lines = new Map<string, Obj>();
   quotes = new Map<string, Obj>();
   dealContacts = new Map<string, string[]>();
-  dealPropNames = new Set<string>(["dealname", "deal_currency_code", "amount"]);
-  groups = new Set<string>(["dealinformation"]);
-  lineProps = new Set([
-    "name",
-    "quantity",
-    "price",
-    "hs_discount_percentage",
-    "hs_position_on_quote",
-    "hs_line_item_currency_code",
+  /** The account's deal properties: name → group and type */
+  dealPropNames = new Map<string, { groupName: string; type: string }>([
+    ["dealname", { groupName: "dealinformation", type: "string" }],
+    ["deal_currency_code", { groupName: "dealinformation", type: "enumeration" }],
+    ["amount", { groupName: "dealinformation", type: "number" }],
   ]);
+  groups = new Set<string>(["dealinformation"]);
+  /** Names HubSpot says are taken but doesn't list, as an archived property's. */
+  hiddenPropNames = new Set<string>();
+  /** Names another setup makes just before this one asks: made as the app's, then 409. */
+  racedPropNames = new Set<string>();
   forms: { id: string; name: string }[] = [];
   submissions: { submittedAt: number; values: { name: string; value: string }[] }[] = [];
   calls: string[] = [];
@@ -68,7 +69,9 @@ class FakeHubSpot {
   }
 
   setUp(): void {
-    for (const def of dealPropDefs) this.dealPropNames.add(def.name);
+    for (const def of dealPropDefs) {
+      this.dealPropNames.set(def.name, { groupName: "website_estimate", type: def.type });
+    }
     this.groups.add("website_estimate");
     this.forms.push({ id: "form-1", name: saveForm.name });
   }
@@ -189,18 +192,31 @@ class FakeHubSpot {
     if ((match = route.match(/^\/form-integrations\/v1\/submissions\/forms\/([\w-]+)$/))) {
       return { results: [...this.submissions].reverse() };
     }
-    if (route === "/crm/v3/properties/deals/groups") {
-      if (method === "GET") return { results: [...this.groups].map((name) => ({ name })) };
-      this.groups.add(String(input?.name));
+    /* HubSpot says 409 to a property or a group that is already there */
+    if (route === "/crm/v3/properties/deals/groups" && method === "POST") {
+      const name = String(input?.name);
+      if (this.groups.has(name)) throw new HubSpotError(409, { message: "exists" }, path);
+      this.groups.add(name);
       return input;
     }
-    if (route === "/crm/v3/properties/deals") {
-      if (method === "GET") return { results: [...this.dealPropNames].map((name) => ({ name })) };
-      this.dealPropNames.add(String(input?.name));
-      return input;
+    if (route === "/crm/v3/properties/deals" && method === "GET") {
+      return {
+        results: [...this.dealPropNames].map(([name, info]) => ({ name, label: name, ...info })),
+      };
     }
-    if (route === "/crm/v3/properties/line_items") {
-      return { results: [...this.lineProps].map((name) => ({ name })) };
+    if (route === "/crm/v3/properties/deals" && method === "POST") {
+      const name = String(input?.name);
+      if (this.racedPropNames.has(name)) {
+        this.dealPropNames.set(name, { groupName: "website_estimate", type: String(input?.type) });
+      }
+      if (this.dealPropNames.has(name) || this.hiddenPropNames.has(name)) {
+        throw new HubSpotError(409, { message: "exists" }, path);
+      }
+      this.dealPropNames.set(name, {
+        groupName: String(input?.groupName),
+        type: String(input?.type),
+      });
+      return input;
     }
     if (route === "/account-info/v3/details" && method === "GET") {
       return { portalId: 149896402, companyCurrency: "EUR" };
@@ -226,22 +242,86 @@ test("currency: the account's own, for a deal with no currency of its own", asyn
 });
 
 describe("setup", () => {
-  test("makes the property group, every deal property and the form; again, nothing", async () => {
+  test("makes the property group and every deal property; again, nothing", async () => {
     const first = await run({ action: "setup" });
     expect(first.ok).toBe(true);
     expect(hub.groups.has("website_estimate")).toBe(true);
     for (const def of dealPropDefs) expect(hub.dealPropNames.has(def.name)).toBe(true);
-    expect(hub.forms.map((form) => form.name)).toEqual([saveForm.name]);
-    expect(first.formId).toBe("form-new");
+    expect(first.report).toHaveLength(1 + dealPropDefs.length);
     const again = await run({ action: "setup" });
-    expect(again.report).toEqual(["Everything was already set up."]);
+    expect(again).toMatchObject({ ok: true, report: ["Everything was already set up."] });
   });
 
-  test("a line item property HubSpot lacks is reported", async () => {
-    hub.lineProps.delete("hs_position_on_quote");
+  test("makes no form: only card A needs it, and the app has no forms scope", async () => {
+    await run({ action: "setup" });
+    expect(hub.calls.filter((call) => call.includes("forms"))).toEqual([]);
+    expect(hub.forms).toEqual([]);
+  });
+
+  test("some of its properties already there: makes only the others", async () => {
+    const [first, ...rest] = dealPropDefs;
+    hub.dealPropNames.set(first?.name ?? "", { groupName: "website_estimate", type: "string" });
+    const result = await run({ action: "setup" });
+    expect(result.ok).toBe(true);
+    expect(result.report?.join(" ")).not.toContain(`(${first?.name})`);
+    for (const def of rest) expect(result.report?.join(" ")).toContain(`(${def.name})`);
+  });
+
+  test("a property with an app's name made for something else: stops, makes nothing", async () => {
+    hub.dealPropNames.set(dealProps.hours, { groupName: "sales", type: "enumeration" });
+    const before = new Map(hub.dealPropNames);
     const result = await run({ action: "setup" });
     expect(result.ok).toBe(false);
-    expect(result.report?.join(" ")).toContain("hs_position_on_quote");
+    expect(result.report?.join(" ")).toContain(`${dealProps.hours}, group sales, type enumeration`);
+    expect(hub.dealPropNames).toEqual(before);
+    expect(hub.groups.has("website_estimate")).toBe(false);
+  });
+
+  test("check: a card that opens learns whether the app is set up, and changes nothing", async () => {
+    expect(await run({ action: "check" })).toMatchObject({ ok: false, setupNeeded: true });
+    hub.setUp();
+    expect(await run({ action: "check" })).toMatchObject({ ok: true });
+    hub.dealPropNames.set(dealProps.link, { groupName: "sales", type: "string" });
+    const clash = await run({ action: "check" });
+    expect(clash.ok).toBe(false);
+    expect(clash.setupNeeded).toBeUndefined();
+    expect(clash.message).toContain(dealProps.link);
+    expect(hub.calls.filter((call) => !call.startsWith("GET"))).toEqual([]);
+  });
+
+  test("HubSpot says a name is taken that its list lacks: stops and names it", async () => {
+    hub.hiddenPropNames.add(dealProps.status);
+    const result = await run({ action: "setup" });
+    expect(result.ok).toBe(false);
+    expect(result.report?.join(" ")).toContain(`doesn't list them: ${dealProps.status}.`);
+    expect((await run({ action: "check" })).setupNeeded).toBe(true);
+  });
+
+  test("another setup made a property meanwhile: done", async () => {
+    hub.racedPropNames.add(dealProps.status);
+    const result = await run({ action: "setup" });
+    expect(result.ok).toBe(true);
+    expect(result.report?.join(" ")).not.toContain(`(${dealProps.status})`);
+    expect((await run({ action: "check" })).ok).toBe(true);
+  });
+
+  test("the same name and group but another type is not the app's either", async () => {
+    hub.setUp();
+    hub.dealPropNames.set(dealProps.rate, { groupName: "website_estimate", type: "string" });
+    expect((await run({ action: "setup" })).ok).toBe(false);
+  });
+
+  test("another refusal than 'already there' stops the setup with HubSpot's words", async () => {
+    hub.api = async (_method, path) => {
+      throw new HubSpotError(
+        403,
+        { message: "This app hasn't been granted all required scopes" },
+        path,
+      );
+    };
+    const result = await run({ action: "setup" });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain("403");
   });
 });
 
@@ -279,6 +359,25 @@ describe("save", () => {
     expect(result).toMatchObject({ ok: false, setupNeeded: true });
   });
 
+  test("a property with an app's name made for something else: save and quote write nothing", async () => {
+    hub.setUp();
+    hub.dealPropNames.set(dealProps.status, { groupName: "sales", type: "string" });
+    const deal = hub.addDeal({ dealname: "Acme", [dealProps.status]: "theirs" });
+    for (const input of [
+      { action: "save", dealId: deal, link: aiCode },
+      { action: "quote", dealId: deal },
+    ]) {
+      const result = await run(input);
+      expect(result.ok).toBe(false);
+      expect(result.message).toContain(dealProps.status);
+    }
+    expect(hub.deals.get(deal)?.properties).toEqual({
+      dealname: "Acme",
+      [dealProps.status]: "theirs",
+    });
+    expect(hub.calls.filter((call) => !call.startsWith("GET"))).toEqual([]);
+  });
+
   test("a link that opens nothing changes nothing", async () => {
     hub.setUp();
     const deal = hub.addDeal({ dealname: "Acme" });
@@ -289,6 +388,14 @@ describe("save", () => {
 });
 
 describe("the estimator window's save", () => {
+  test("prepare makes card A's form the first time, then finds it", async () => {
+    const first = await run({ action: "prepare" });
+    expect(first).toMatchObject({ ok: true, formId: "form-new" });
+    expect(hub.forms.map((form) => form.name)).toEqual([saveForm.name]);
+    expect(await run({ action: "prepare" })).toMatchObject({ ok: true, formId: "form-new" });
+    expect(hub.forms).toHaveLength(1);
+  });
+
   test("the save with this card's session is saved to the deal", async () => {
     hub.setUp();
     const deal = hub.addDeal({ dealname: "Acme" });

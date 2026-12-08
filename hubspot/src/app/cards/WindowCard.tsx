@@ -3,7 +3,7 @@
    for that save and the deal gets the estimate. Its top is the built-in card's, for the saved
    estimate: the hours by kind, then the work's three boxes (the estimate, its save to the deal,
    the draft quote). Under them the saved estimate's hours and the draft quote's lines, in tabs. */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Button,
   Divider,
@@ -31,6 +31,7 @@ import {
   Breakdown,
   CardFoot,
   callFunction,
+  dealTotal,
   hoursText,
   KindStrip,
   MessageTag,
@@ -45,6 +46,7 @@ import {
   StepRow,
   Total,
   useDeal,
+  useSetupCheck,
 } from "./shared.tsx";
 
 type Props = {
@@ -64,15 +66,8 @@ function WindowCard({ context, actions }: Props) {
   const [formId, setFormId] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>("");
   const [result, setResult] = useState<ActionResult | null>(null);
-  const [setupNeeded, setSetupNeeded] = useState(false);
+  const [setupNeeded, setSetupNeeded] = useSetupCheck(setResult);
   const [tab, setTab] = useState<"hours" | "quote">("quote");
-
-  /* The form the window saves through, found once, before the first press */
-  useEffect(() => {
-    void callFunction({ action: "prepare" }).then((answer) => {
-      if (answer.ok && answer.formId) setFormId(answer.formId);
-    });
-  }, []);
 
   const props = deal.properties;
   const saved = props[dealProps.link];
@@ -87,11 +82,13 @@ function WindowCard({ context, actions }: Props) {
     const answer = await callFunction(parameters);
     setBusy("");
     setResult(answer);
-    setSetupNeeded(!!answer.setupNeeded);
+    if (answer.setupNeeded) setSetupNeeded(true);
     if (answer.ok) await deal.refetch();
     return answer;
   };
 
+  /* The form the window saves through: found, or made, on the first press only, as prepare may
+     write. The button waits while busy, so one card asks once. */
   const openWindow = async () => {
     let form = formId;
     if (!form) {
@@ -99,9 +96,8 @@ function WindowCard({ context, actions }: Props) {
       const answer = await callFunction({ action: "prepare" });
       setBusy("");
       if (!answer.ok || !answer.formId) {
+        /* The form could not be found or made: the message says why */
         setResult(answer);
-        /* No form yet: the message points at Set up, so show it */
-        if (answer.setupNeeded) setSetupNeeded(true);
         return;
       }
       form = answer.formId;
@@ -139,6 +135,7 @@ function WindowCard({ context, actions }: Props) {
     savedHours: view ? view.totalHours : null,
     changed: false,
     savesHere: false,
+    dealTotal: dealTotal(view, deal),
   });
 
   return (
@@ -234,8 +231,7 @@ function WindowCard({ context, actions }: Props) {
           needed={setupNeeded}
           onDone={(answer) => {
             setResult(answer);
-            setSetupNeeded(!!answer.setupNeeded);
-            if (answer.formId) setFormId(answer.formId);
+            setSetupNeeded(!answer.ok);
           }}
         />
       </CardFoot>

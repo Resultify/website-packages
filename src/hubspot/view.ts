@@ -759,7 +759,8 @@ function statusParts(status: string): { when: string | null; what: string } {
 /** What the three step boxes say: the deal's estimate and draft quote, against the estimate on
     screen. The deal keeps only its last action's sentence, so the save's time shows only while
     that action was a save. A quote is made from the estimate on the deal, so it waits for the
-    save, and changes on screen don't make it out of date. */
+    save, and changes on screen don't make it out of date; a new rate, extra discount or deal
+    line does, as the deal then gives another total than the quote got. */
 export function stepStates(input: {
   status: string | null | undefined;
   quoteId: string | null | undefined;
@@ -770,12 +771,20 @@ export function stepStates(input: {
   /** The card saves the estimate itself (the built-in card). Card A's estimator window saves it,
       so there the estimate is the step to do while nothing is saved. */
   savesHere: boolean;
+  /** The quote's total that the estimate on the deal gives now, at the deal's rate, extra discount
+      and lines (box 3's); null while it is unknown. */
+  dealTotal?: number | null;
 }): Steps {
-  const { status, quoteId, savedHours, changed, savesHere } = input;
+  const { status, quoteId, savedHours, changed, savesHere, dealTotal = null } = input;
   const last = status ? statusParts(status) : { when: null, what: "" };
   const savedLast = !!status?.startsWith(statusStarts.saved);
   const quoted =
     !!status && (status.startsWith(statusStarts.quoted) || /^Draft quote \d+ made /.test(status));
+  /* The quote's sentence ends with the total the quote got, "…, 19,080.00 EUR.": another total
+     now means that someone changed the rate, the extra discount or the deal's lines since */
+  const madeTotal = quoted ? quotedTotal(status ?? "") : null;
+  const quoteDiffers =
+    madeTotal !== null && dealTotal !== null && Math.abs(madeTotal - dealTotal) >= 0.005;
 
   /* When the deal's estimate was saved: the day under the hours, the time on hover. The deal keeps
      only its last action's sentence: the save's own time is known only when the save was the last
@@ -820,15 +829,21 @@ export function stepStates(input: {
             title: "Out of date",
             why: "Made from an earlier estimate. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays.",
           }
-        : quoted && changed
+        : quoteDiffers
           ? {
-              tone: "success",
-              title: "Matches the deal",
-              why: "Made from the estimate on the deal. Save your changes first, then Create quote makes a new one.",
+              tone: "warning",
+              title: "Out of date",
+              why: "The rate, the extra discount or the deal's lines changed since the quote. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays.",
             }
-          : quoted
-            ? { tone: "success", title: "Draft quote ready", why: status }
-            : { tone: "default", title: "Draft quote", why: status ?? null };
+          : quoted && changed
+            ? {
+                tone: "success",
+                title: "Matches the deal",
+                why: "Made from the estimate on the deal. Save your changes first, then Create quote makes a new one.",
+              }
+            : quoted
+              ? { tone: "success", title: "Draft quote ready", why: status }
+              : { tone: "default", title: "Draft quote", why: status ?? null };
 
   /* The built-in card always has an estimate on screen, so its step 1 is done; card A has one only
      once it is saved. The quote is next once the deal has the estimate on screen, and done while
@@ -837,7 +852,19 @@ export function stepStates(input: {
   const marks: Steps["marks"] = {
     estimate: savedHours === null && !savesHere ? "next" : "done",
     save: saveMark,
-    quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast ? "next" : "done",
+    quote:
+      saveMark !== "done"
+        ? "wait"
+        : failed || !quoteId || savedLast || quoteDiffers
+          ? "next"
+          : "done",
   };
   return { save, quote: quoteStep, marks };
+}
+
+/** The total in a quote's status sentence, "Draft quote made …: 30 lines, …, 19,080.00 EUR."; null
+    when the sentence has none. */
+export function quotedTotal(status: string): number | null {
+  const found = /: \d+ lines(?:, [^,]*)?, ([\d,]+\.\d{2})(?: [A-Z]{3})?\./.exec(status);
+  return found?.[1] ? Number(found[1].replaceAll(",", "")) : null;
 }

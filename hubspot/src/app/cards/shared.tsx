@@ -187,6 +187,14 @@ export function dealPreview(code: string, deal: Deal) {
   );
 }
 
+/** The quote's total that an estimate gives at the deal's rate, extra discount and lines; null
+    while the deal's lines load, past its first 100 lines, or when it can't be priced. */
+export function dealTotal(estimate: EstimateView | null, deal: Deal): number | null {
+  if (!estimate || deal.linesLoading || deal.moreLines) return null;
+  const preview = dealPreview(estimate.code, deal);
+  return preview.ok ? preview.total : null;
+}
+
 /** A new session for the estimator window: the save it sends carries it back. */
 export function newSession(): string {
   const random =
@@ -945,13 +953,30 @@ function WhyTag({ text, why }: { text: string; why: readonly string[] }) {
   return <Tag overlay={tip}>{`${text} ⓘ`}</Tag>;
 }
 
-/** Set up: makes the deal properties and the form. Safe to run again. A button when the function
-    says something is missing, a small link otherwise. */
+/** Whether the app is set up in this account, asked once when the card opens: null until the
+    function answers. A property of the app's name that the app didn't make comes back as a
+    message for onProblem, and the setup stays needed. */
+export function useSetupCheck(onProblem: (answer: ActionResult) => void) {
+  const [needed, setNeeded] = useState<boolean | null>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    void callFunction({ action: "check" }).then((answer) => {
+      setNeeded(!answer.ok);
+      if (!answer.ok && !answer.setupNeeded) onProblem(answer);
+    });
+  }, [onProblem]);
+  return [needed, setNeeded] as const;
+}
+
+/** Set up: makes the deal properties. Safe to run again. A button when the function says
+    something is missing, a small link once it is set up, a word while the card asks. */
 export function SetupButton({
   needed,
   onDone,
 }: {
-  needed: boolean;
+  needed: boolean | null;
   onDone: (result: ActionResult) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -961,15 +986,17 @@ export function SetupButton({
     setBusy(false);
     onDone(result);
   };
+  if (needed === null) return <Text variant="microcopy">Checking the setup…</Text>;
+  /* Inline, not Flex, as in CardFoot: a Flex takes the whole line and pushes the link under it */
   return needed ? (
-    <Flex direction="row" gap="sm" align="center">
+    <Inline gap="sm" align="center">
       <Button size="sm" variant="primary" disabled={busy} onClick={run}>
         {busy ? "Setting up…" : "Set up"}
       </Button>
       <Text variant="microcopy">
-        Makes the deal properties and the form the estimator saves through. Safe to run again.
+        Makes the deal properties the card saves to. Safe to run again.
       </Text>
-    </Flex>
+    </Inline>
   ) : (
     <Inline gap="xs" align="center">
       <Text variant="microcopy">App set up.</Text>

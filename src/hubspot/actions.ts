@@ -1,10 +1,13 @@
 /* What the app's function does for the cards. Each action is one call from a card:
 
-   prepare  finds the form the estimator window saves through (card A opens the window with it)
+   prepare  finds the form the estimator window saves through, or makes it (card A opens the
+            window with it)
    window   finds the save the estimator window sent for this deal, and saves that estimate
    save     saves an estimate to the deal: its link, hours and package
    quote    makes the line items and a new draft quote from the estimate saved on the deal
-   setup    makes the deal properties and the form, and checks HubSpot's line item properties
+   setup    makes the deal properties; stops if the account has one with the app's name that the
+            app didn't make. save, window and quote check the same before they write.
+   check    the same check alone, when a card opens: is the app set up in this account?
    currency the account's own currency: a deal with none of its own gets it in its quote
 
    HubSpot's API comes in as `api`, so the tests run every action against a fake. */
@@ -30,7 +33,7 @@ import {
 } from "./names.ts";
 import { encodeSelection, quote } from "../quote.ts";
 
-export type ActionName = "prepare" | "window" | "save" | "quote" | "setup" | "currency";
+export type ActionName = "prepare" | "window" | "save" | "quote" | "setup" | "check" | "currency";
 
 export type ActionInput = {
   action?: string;
@@ -80,8 +83,10 @@ export async function runAction(
     switch (input.action) {
       case "setup":
         return await setup(api);
+      case "check":
+        return (await propsProblem(api)) ?? { ok: true, message: "Set up." };
       case "prepare":
-        return await prepare(api);
+        return await prepare(api, now);
       case "currency":
         return await accountCurrency(api);
       default:
@@ -89,6 +94,12 @@ export async function runAction(
     }
     const dealId = String(input.dealId ?? "").trim();
     if (!/^\d+$/.test(dealId)) return { ok: false, message: "The card sent no deal." };
+    if (input.action !== "save" && input.action !== "window" && input.action !== "quote") {
+      return { ok: false, message: `Unknown action: ${String(input.action)}.` };
+    }
+    /* Each of these writes to the deal: only to the app's own properties */
+    const problem = await propsProblem(api);
+    if (problem) return problem;
     switch (input.action) {
       case "save":
         return await save(api, dealId, input.link ?? "", now);
@@ -96,8 +107,6 @@ export async function runAction(
         return await fromWindow(api, dealId, input.session ?? "", input.formId, now);
       case "quote":
         return await makeQuote(api, dealId, now);
-      default:
-        return { ok: false, message: `Unknown action: ${String(input.action)}.` };
     }
   } catch (error) {
     if (missingProperty(error)) return { ok: false, message: setupHint, setupNeeded: true };
@@ -231,7 +240,7 @@ async function findForm(api: HubSpotApi): Promise<string | null> {
   return null;
 }
 
-const noForm = `There is no form named "${saveForm.name}" yet. Press Set up in the card.`;
+const noForm = `There is no form named "${saveForm.name}" yet. Open the estimator again: that makes it.`;
 
 /** The account's own currency, which HubSpot gives a deal and a quote with no currency of their
     own. The account details need no scope of their own. */
@@ -242,10 +251,22 @@ async function accountCurrency(api: HubSpotApi): Promise<ActionResult> {
   return { ok: true, message: currency, currency };
 }
 
-async function prepare(api: HubSpotApi): Promise<ActionResult> {
-  const formId = await findForm(api);
-  if (!formId) return { ok: false, message: noForm, setupNeeded: true };
-  return { ok: true, message: "Ready.", formId };
+/** Card A's form: found, or made the first time. Only card A uses forms, so the setup leaves the
+    form to this action, and the app needs the forms scope only while card A is on. */
+async function prepare(api: HubSpotApi, now: Date): Promise<ActionResult> {
+  const found = await findForm(api);
+  if (found) return { ok: true, message: "Ready.", formId: found };
+  try {
+    const made = (await api("POST", "/marketing/v3/forms", formBody(now))) as { id: string };
+    return { ok: true, message: `Made the form "${saveForm.name}".`, formId: made.id };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        `Could not make the form "${saveForm.name}" (${error instanceof Error ? error.message : error}). ` +
+        `Make it by hand in Marketing, Forms: one field, Message, and no email field.`,
+    };
+  }
 }
 
 /** What the window sends: the session the card opened it with, the deal and the link. */
@@ -274,7 +295,7 @@ async function fromWindow(
     return { ok: false, message: "The card sent a wrong form ID." };
   }
   const form = formId || (await findForm(api));
-  if (!form) return { ok: false, message: noForm, setupNeeded: true };
+  if (!form) return { ok: false, message: noForm };
   /* A submission can take a moment to show in HubSpot's list: look again a few times */
   for (const delay of windowRetryDelays) {
     if (delay > 0) await sleep(delay);
@@ -577,24 +598,77 @@ function formBody(now: Date) {
   };
 }
 
+/** HubSpot answers 409 to a property or a group that is already there. */
+const alreadyThere = (error: unknown) => error instanceof HubSpotError && error.status === 409;
+
+/** Makes one property or group; false when it was already there. */
+async function make(api: HubSpotApi, path: string, body: unknown): Promise<boolean> {
+  try {
+    await api("POST", path, body);
+    return true;
+  } catch (error) {
+    if (alreadyThere(error)) return false;
+    throw error;
+  }
+}
+
+type PropInfo = { name: string; label?: string; groupName?: string; type?: string };
+
+/** The app's deal properties as the account has them. Missing: setup makes them. Foreign: a
+    property with one of the app's names that the app didn't make (another group or type), so it
+    belongs to something else and the app must never write to it. */
+export async function ownProps(api: HubSpotApi): Promise<{
+  missing: (typeof dealPropDefs)[number][];
+  foreign: string[];
+}> {
+  const list = (await api("GET", "/crm/v3/properties/deals")) as { results?: PropInfo[] };
+  const byName = new Map((list.results ?? []).map((prop) => [prop.name, prop]));
+  const missing: (typeof dealPropDefs)[number][] = [];
+  const foreign: string[] = [];
+  for (const def of dealPropDefs) {
+    const have = byName.get(def.name);
+    if (!have) missing.push(def);
+    else if (have.groupName !== propertyGroup.name || have.type !== def.type) {
+      foreign.push(
+        `"${have.label ?? def.name}" (${def.name}, group ${have.groupName ?? "none"}, type ${have.type ?? "none"})`,
+      );
+    }
+  }
+  return { missing, foreign };
+}
+
+const foreignMessage = (foreign: string[]) =>
+  `The app stopped: the account already has deal properties with its names, made for something ` +
+  `else: ${foreign.join(", ")}. The app won't write to them. Tell the developer.`;
+
+/** Before an action writes to the deal: the app's properties must all be there, and be its own. */
+async function propsProblem(api: HubSpotApi): Promise<ActionResult | null> {
+  const { missing, foreign } = await ownProps(api);
+  if (foreign.length > 0) return { ok: false, message: foreignMessage(foreign) };
+  if (missing.length > 0) return { ok: false, message: setupHint, setupNeeded: true };
+  return null;
+}
+
+/** Makes the property group and the deal properties that are missing. It first checks the ones
+    already there: one with an app's name that the app didn't make stops the setup, before it
+    makes anything. */
 async function setup(api: HubSpotApi): Promise<ActionResult> {
+  const { missing, foreign } = await ownProps(api);
+  if (foreign.length > 0) {
+    return {
+      ok: false,
+      message: "Set up stopped. Nothing was made.",
+      report: [foreignMessage(foreign)],
+    };
+  }
   const report: string[] = [];
-  const groups = (await api("GET", "/crm/v3/properties/deals/groups")) as {
-    results?: { name: string }[];
-  };
-  if (!groups.results?.some((group) => group.name === propertyGroup.name)) {
-    await api("POST", "/crm/v3/properties/deals/groups", {
-      name: propertyGroup.name,
-      label: propertyGroup.label,
-      displayOrder: -1,
-    });
+  const group = { name: propertyGroup.name, label: propertyGroup.label, displayOrder: -1 };
+  if (await make(api, "/crm/v3/properties/deals/groups", group)) {
     report.push(`Made the deal property group "${propertyGroup.label}".`);
   }
-  const have = (await api("GET", "/crm/v3/properties/deals")) as { results?: { name: string }[] };
-  const names = new Set(have.results?.map((item) => item.name));
-  for (const def of dealPropDefs) {
-    if (names.has(def.name)) continue;
-    await api("POST", "/crm/v3/properties/deals", {
+  let refused = false;
+  for (const def of missing) {
+    const made = await make(api, "/crm/v3/properties/deals", {
       name: def.name,
       label: def.label,
       type: def.type,
@@ -603,43 +677,33 @@ async function setup(api: HubSpotApi): Promise<ActionResult> {
       description: def.description,
       ...(def.numberDisplayHint ? { numberDisplayHint: def.numberDisplayHint } : {}),
     });
-    report.push(`Made the deal property "${def.label}" (${def.name}).`);
+    if (made) report.push(`Made the deal property "${def.label}" (${def.name}).`);
+    else refused = true;
   }
-
-  const lineProps = (await api("GET", "/crm/v3/properties/line_items")) as {
-    results?: { name: string }[];
-  };
-  const lineNames = new Set(lineProps.results?.map((item) => item.name));
-  const missing = [
-    hubspotProps.discountPercent,
-    hubspotProps.position,
-    hubspotProps.lineCurrency,
-  ].filter((name) => !lineNames.has(name));
-  if (missing.length > 0) {
-    report.push(`HubSpot has no line item property ${missing.join(", ")}: tell the developer.`);
-  }
-
-  let formId = await findForm(api);
-  if (!formId) {
-    try {
-      const made = (await api("POST", "/marketing/v3/forms", formBody(new Date()))) as {
-        id: string;
+  /* "Already there" for a property the list didn't have: another setup made it meanwhile, or
+     HubSpot keeps the name for something the list doesn't show. Only the first is done. */
+  if (refused) {
+    const after = await ownProps(api);
+    if (after.foreign.length > 0) {
+      return {
+        ok: false,
+        message: "Set up stopped.",
+        report: [...report, foreignMessage(after.foreign)],
       };
-      formId = made.id;
-      report.push(`Made the form "${saveForm.name}".`);
-    } catch (error) {
-      report.push(
-        `Could not make the form "${saveForm.name}" (${error instanceof Error ? error.message : error}). ` +
-          `Make it by hand: one field, Message, and no email field.`,
-      );
+    }
+    if (after.missing.length > 0) {
+      const names = after.missing.map((def) => def.name).join(", ");
+      return {
+        ok: false,
+        message: "Set up stopped.",
+        report: [
+          ...report,
+          `HubSpot says these names are taken, but doesn't list them: ${names}. An archived ` +
+            `deal property may have one: look in Settings, Properties, Archived properties.`,
+        ],
+      };
     }
   }
-  const ok = missing.length === 0 && formId !== null;
   if (report.length === 0) report.push("Everything was already set up.");
-  return {
-    ok,
-    message: ok ? "Set up." : "Set up, with problems: see below.",
-    report,
-    ...(formId ? { formId } : {}),
-  };
+  return { ok: true, message: "Set up.", report };
 }

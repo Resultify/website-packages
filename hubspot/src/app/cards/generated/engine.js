@@ -226,26 +226,26 @@ var config = {
 
 // src/hubspot/names.ts
 var dealProps = {
-  link: "estimate_link",
-  rate: "estimate_hourly_rate",
-  extra: "estimate_extra_discount",
-  status: "estimate_status",
-  hours: "estimate_hours",
-  package: "estimate_package",
-  quoteId: "estimate_quote_id",
-  lineIds: "estimate_line_ids"
+  link: "website_estimate_link",
+  rate: "website_estimate_hourly_rate",
+  extra: "website_estimate_extra_discount",
+  status: "website_estimate_status",
+  hours: "website_estimate_hours",
+  package: "website_estimate_package",
+  quoteId: "website_estimate_quote_id",
+  lineIds: "website_estimate_line_ids"
 };
 var dealPropDefs = [
   {
     name: dealProps.link,
-    label: "Estimate link",
+    label: "Estimate: Link",
     type: "string",
     fieldType: "text",
     description: "The website estimator's share link. Saved by the Website estimate cards."
   },
   {
     name: dealProps.rate,
-    label: "Hourly rate",
+    label: "Estimate: Hourly rate",
     type: "number",
     fieldType: "number",
     numberDisplayHint: "currency",
@@ -253,21 +253,21 @@ var dealPropDefs = [
   },
   {
     name: dealProps.extra,
-    label: "Extra discount %",
+    label: "Estimate: Extra discount %",
     type: "number",
     fieldType: "number",
     description: "Added to the AI design discount on every line of the estimate's quote."
   },
   {
     name: dealProps.status,
-    label: "Estimate status",
+    label: "Estimate: Status",
     type: "string",
     fieldType: "textarea",
     description: "What the last save or quote of the estimate did."
   },
   {
     name: dealProps.hours,
-    label: "Estimate hours",
+    label: "Estimate: Hours",
     type: "number",
     fieldType: "number",
     numberDisplayHint: "unformatted",
@@ -275,21 +275,21 @@ var dealPropDefs = [
   },
   {
     name: dealProps.package,
-    label: "Estimate package",
+    label: "Estimate: Package",
     type: "string",
     fieldType: "text",
     description: "Essential, Growth or Platform."
   },
   {
     name: dealProps.quoteId,
-    label: "Estimate quote ID",
+    label: "Estimate: Quote ID",
     type: "string",
     fieldType: "text",
     description: "The last draft quote the Website estimate app made."
   },
   {
     name: dealProps.lineIds,
-    label: "Estimate line item IDs",
+    label: "Estimate: Line item IDs",
     type: "string",
     fieldType: "textarea",
     description: "The deal's line items the Website estimate app made. Don't edit."
@@ -3270,10 +3270,12 @@ function statusParts(status) {
   };
 }
 function stepStates(input) {
-  const { status, quoteId, savedHours, changed, savesHere } = input;
+  const { status, quoteId, savedHours, changed, savesHere, dealTotal = null } = input;
   const last = status ? statusParts(status) : { when: null, what: "" };
   const savedLast = !!status?.startsWith(statusStarts.saved);
   const quoted = !!status && (status.startsWith(statusStarts.quoted) || /^Draft quote \d+ made /.test(status));
+  const madeTotal = quoted ? quotedTotal(status ?? "") : null;
+  const quoteDiffers = madeTotal !== null && dealTotal !== null && Math.abs(madeTotal - dealTotal) >= 0.005;
   const day = last.when?.split(",")[0] ?? null;
   const known = !!status && !!day && (savedLast || quoted && !!quoteId);
   const note = !known ? "Saved earlier" : savedLast ? `Saved ${day}` : `Used in the draft quote, ${day}`;
@@ -3294,6 +3296,10 @@ function stepStates(input) {
     tone: "warning",
     title: "Out of date",
     why: "Made from an earlier estimate. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays."
+  } : quoteDiffers ? {
+    tone: "warning",
+    title: "Out of date",
+    why: "The rate, the extra discount or the deal's lines changed since the quote. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays."
   } : quoted && changed ? {
     tone: "success",
     title: "Matches the deal",
@@ -3303,9 +3309,13 @@ function stepStates(input) {
   const marks = {
     estimate: savedHours === null && !savesHere ? "next" : "done",
     save: saveMark,
-    quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast ? "next" : "done"
+    quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast || quoteDiffers ? "next" : "done"
   };
   return { save, quote: quoteStep, marks };
+}
+function quotedTotal(status) {
+  const found = /: \d+ lines(?:, [^,]*)?, ([\d,]+\.\d{2})(?: [A-Z]{3})?\./.exec(status);
+  return found?.[1] ? Number(found[1].replaceAll(",", "")) : null;
 }
 
 // src/hubspot/card-engine.ts

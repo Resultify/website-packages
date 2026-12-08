@@ -9,7 +9,7 @@ import type {
 } from "./engine-types.ts";
 export type * from "./engine-types.ts";
 export declare const estimatorUrl: string;
-export declare const dealProps: {"link":"estimate_link","rate":"estimate_hourly_rate","extra":"estimate_extra_discount","status":"estimate_status","hours":"estimate_hours","package":"estimate_package","quoteId":"estimate_quote_id","lineIds":"estimate_line_ids"};
+export declare const dealProps: {"link":"website_estimate_link","rate":"website_estimate_hourly_rate","extra":"website_estimate_extra_discount","status":"website_estimate_status","hours":"website_estimate_hours","package":"website_estimate_package","quoteId":"website_estimate_quote_id","lineIds":"website_estimate_line_ids"};
 export declare const windowParams: {"session":"deal-save","deal":"deal","portal":"portal","form":"form"};
 export declare const lineItemProps: string[];
 export declare function estimateView(code: string): EstimateView;
@@ -35,4 +35,5 @@ export declare function stepStates(input: {
   savedHours: number | null;
   changed: boolean;
   savesHere: boolean;
+  dealTotal?: number | null;
 }): Steps;

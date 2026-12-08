@@ -17,17 +17,19 @@ page at http://localhost:4173/calc/. Set `PORT` to use another port.
 
 ## Commands
 
-| Command                        | What it does                                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `bun run dev`                  | Start the dev server with hot reload                                                                               |
-| `bun run start`                | Start the server without hot reload                                                                                |
-| `bun test`                     | Run the unit tests in `test/`                                                                                      |
-| `bun run e2e`                  | Run the browser tests in `e2e/` in Chrome; starts the server if none is running                                    |
-| `bun check`                    | Type-check                                                                                                         |
-| `bun fmt`                      | Format the code; `bun fmt --check` only checks                                                                     |
-| `bun run build`                | Build the estimator and the calculations page into `docs/`, to preview them; the Deploy workflow publishes them    |
-| `bun scripts/hours-fmt.ts`     | Write `src/hours.csv` (or the file given) in the app's layout, or say what the app cannot read in it               |
-| `bun scripts/hubspot-build.ts` | Build the pricing code into the HubSpot app in `hubspot/`, before it is uploaded (see [HubSpot app](#hubspot-app)) |
+| Command                    | What it does                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `bun run dev`              | Start the dev server with hot reload                                                                               |
+| `bun run start`            | Start the server without hot reload                                                                                |
+| `bun test`                 | Run the unit tests in `test/`                                                                                      |
+| `bun run e2e`              | Run the browser tests in `e2e/` in Chrome; starts the server if none is running                                    |
+| `bun check`                | Type-check                                                                                                         |
+| `bun fmt`                  | Format the code; `bun fmt --check` only checks                                                                     |
+| `bun run build`            | Build the estimator and the calculations page into `docs/`, to preview them; the Deploy workflow publishes them    |
+| `bun scripts/hours-fmt.ts` | Write `src/hours.csv` (or the file given) in the app's layout, or say what the app cannot read in it               |
+| `bun run hubspot:build`    | Build the pricing code into the HubSpot app in `hubspot/`, before it is uploaded (see [HubSpot app](#hubspot-app)) |
+| `bun run hubspot:dev`      | Build, then run the HubSpot app's local development on the test account linked in `.hs/`                           |
+| `bun run hubspot:upload`   | Build, then upload the HubSpot app to the account linked in `.hs/`                                                 |
 
 The tests check three things apart:
 
@@ -401,7 +403,9 @@ it shows the hours of the new files.
 
 `hubspot/` is a HubSpot app that estimates a website on a deal and makes a draft
 quote from the estimate. It has two cards on deals: one opens this estimator in
-a window, the other rebuilds the estimator with HubSpot's own inputs. Both
+a window, the other rebuilds the estimator with HubSpot's own inputs. Only the
+built-in card is uploaded for now; the window card is off (see the app's
+README). Both
 price with the code in `src/`, which `bun scripts/hubspot-build.ts` builds into
 the app, and both save the estimate to the deal as its link. The quote's lines
 are the lines of Copy hours, priced at the deal's hourly rate
