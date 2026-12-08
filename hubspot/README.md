@@ -4,8 +4,31 @@ A HubSpot app that estimates a website on a deal, saves the estimate to the
 deal, and makes a draft quote from it. Nothing is ever sent to a client: a
 person checks the draft quote and sends it.
 
-The project file is `hsproject.json` at the repo root; the app is in
-`hubspot/src/app/`.
+## What the app changes in HubSpot
+
+HubSpot has no permission to only create or only change: each "write"
+permission reads "Create, delete, or make changes" on the install page. The
+app needs four of them (see [Permissions](#permissions)). Its code does much
+less than they allow:
+
+1. **Deals:** it changes only its own 8 fields (see
+   [The deal's properties](#the-deals-properties-group-website-estimate)) on
+   the deal the card is open on. It never makes or deletes a deal.
+2. **Line items:** it makes the quote's lines. It deletes only the lines it
+   made itself for the last estimate, so old ones don't pile up on the deal.
+   Lines people added by hand stay.
+3. **Quotes:** it makes a draft quote. It deletes the last quote only while it
+   is still a draft. A quote that was sent stays.
+4. **Property settings for deals:** Set up makes the 8 fields once per account.
+   It never changes or deletes another field. If the account already has a
+   field with one of the app's names, made for something else, Set up stops
+   and the app never writes to that field.
+
+The project file is `hubspot/hsproject.json`; the app is in
+`hubspot/src/app/`. The project file sits in `hubspot/`, not at the repo root,
+because `hs project dev` runs `npm install` in every folder of the project that
+has a `package.json`. At the repo root, that would install the repo's packages
+with npm over Bun's and write a second lockfile.
 
 ## What it has
 
@@ -20,6 +43,20 @@ The project file is `hsproject.json` at the repo root; the app is in
    change tag. As in card B, each box has one short line under its figure, so
    the lines between the parts meet. Under them, two tabs like card B's: Hours,
    and Quote with a preview of the quote.
+
+   Card A is off for now. Its settings file is
+   `cards/window-card.off.json`, and HubSpot reads only files whose names end
+   in `-hsmeta.json`, so the upload leaves card A out. Its code stays. To turn
+   it on, in `src/app/`:
+
+   1. Rename `cards/window-card.off.json` back to `window-card-hsmeta.json`.
+   2. In `app-hsmeta.json`, add the scope `forms` to `requiredScopes` and
+      `https://resultify.github.io` to `permittedUrls.iframe`.
+   3. Upload, and approve the app's new scope in HubSpot.
+
+   Card A makes its form "Website estimate saves" itself, the first time it
+   opens the estimator.
+
 2. **Card B, "Website estimate (built in)"**: the estimator made of HubSpot's
    own inputs. On top, the total: each kind of hours (Design, Build, Content,
    Project) and the AI discount side by side, each
@@ -94,8 +131,11 @@ The project file is `hsproject.json` at the repo root; the app is in
    for kinds: messages are coloured tags, green when done, yellow when there is
    something to do, red when it failed.
 
-Both cards end with one line: "App set up." with **Run setup again**, and a
-link that opens the estimate in the public estimator.
+Both cards end with one line: the setup, and a link that opens the estimate in
+the public estimator. When a card opens, it asks the function whether the app is
+set up in this account. Until it is, the line has **Set up**; after, "App set
+up." with **Run setup again**. If the account has a property with one of the
+app's names that the app didn't make, the card says so at the top.
 
 3. **The function `estimate_actions`**: the code on HubSpot's servers that both
    cards call. It saves an estimate, finds the window's save, makes the quote,
@@ -115,16 +155,26 @@ has trials of both.
 
 ### The deal's properties (group "Website estimate")
 
-| Property               | Internal name             | Filled by         |
-| ---------------------- | ------------------------- | ----------------- |
-| Estimate link          | `estimate_link`           | the cards         |
-| Hourly rate            | `estimate_hourly_rate`    | people, in a card |
-| Extra discount %       | `estimate_extra_discount` | people, in a card |
-| Estimate status        | `estimate_status`         | the function      |
-| Estimate hours         | `estimate_hours`          | the function      |
-| Estimate package       | `estimate_package`        | the function      |
-| Estimate quote ID      | `estimate_quote_id`       | the function      |
-| Estimate line item IDs | `estimate_line_ids`       | the function      |
+| Property                   | Internal name                     | Type      |
+| -------------------------- | --------------------------------- | --------- |
+| Estimate: Link             | `website_estimate_link`           | text      |
+| Estimate: Hourly rate      | `website_estimate_hourly_rate`    | number    |
+| Estimate: Extra discount % | `website_estimate_extra_discount` | number    |
+| Estimate: Status           | `website_estimate_status`         | long text |
+| Estimate: Hours            | `website_estimate_hours`          | number    |
+| Estimate: Package          | `website_estimate_package`        | text      |
+| Estimate: Quote ID         | `website_estimate_quote_id`       | text      |
+| Estimate: Line item IDs    | `website_estimate_line_ids`       | long text |
+
+People type the Hourly rate and the Extra discount % in the card. The cards and
+the function fill the rest.
+
+The names start with `website_estimate_` and the labels with "Estimate: ", so
+they don't meet the properties an account already has. If the account still
+has a property with one of these names that the app didn't make (in another
+group, or of another type), Set up stops before it makes anything and names
+it. Every save and quote checks the same first, and writes nothing to such a
+property.
 
 ### The quote
 
@@ -144,49 +194,102 @@ A new quote replaces the deal's estimate lines (never the ones added by hand),
 and deletes the last draft quote while it is still a draft. A quote that was
 sent stays.
 
+## Permissions
+
+The app asks for the fewest scopes card B needs:
+
+| Scope                          | What for                                |
+| ------------------------------ | --------------------------------------- |
+| `oauth`                        | every app lists it                      |
+| `crm.objects.deals.read`       | read the deal                           |
+| `crm.objects.deals.write`      | save the estimate on the deal           |
+| `crm.objects.contacts.read`    | find the deal's contact for the quote   |
+| `crm.objects.line_items.read`  | read the quote's lines                  |
+| `crm.objects.line_items.write` | make and remove the quote's lines       |
+| `crm.objects.quotes.read`      | see if the last quote is still a draft  |
+| `crm.objects.quotes.write`     | make the quote, delete the old draft    |
+| `crm.schemas.deals.read`       | check the 8 deal properties are its own |
+| `crm.schemas.deals.write`      | Set up: make the 8 deal properties      |
+
+Reading the account's currency needs no scope. Card A needs `forms` too (see
+"What it has").
+
+## Commands
+
+Run them in the repo folder. Each one builds first, so the app always has the
+pricing code of `src/`.
+
+| Command                  | What it does                                   |
+| ------------------------ | ---------------------------------------------- |
+| `bun run hubspot:build`  | builds `src/` into the app                     |
+| `bun run hubspot:dev`    | builds, then `hs project dev` in `hubspot/`    |
+| `bun run hubspot:upload` | builds, then `hs project upload` in `hubspot/` |
+
+Words after the command go to the last step, such as
+`bun run hubspot:upload --account=<test>`. Without `--account`, the CLI uses
+the account linked in the repo's `.hs/settings.json`.
+
 ## Build
 
-Run this in the repo folder after a change of `src/` (hours, rules, mappings),
-before each upload:
-
-```sh
-bun scripts/hubspot-build.ts
-```
-
-It writes `hubspot/src/app/functions/estimate.js` (the function) and
+`bun run hubspot:build` runs `bun scripts/hubspot-build.ts`. It writes
+`hubspot/src/app/functions/estimate.js` (the function) and
 `hubspot/src/app/cards/generated/` (the pricing code of the cards). Don't edit
 those files.
 
 `hubspot/src/app/cards/` has its own `package.json` and npm lockfile, apart
 from the repo's `bun.lock`: HubSpot installs the cards' packages with npm when
-it builds them, and the lockfile pins their versions. Keep both in git.
+it builds them, and the lockfile pins their versions. Keep both in git. You
+don't install them yourself: `hs project dev` does it when it starts.
 
 ## Upload to a developer test account
 
-Run the HubSpot CLI in the repo folder. `<test>` is the test account's ID, or
-its name in the CLI.
+Run the HubSpot CLI in the `hubspot/` folder, where `hsproject.json` is. It
+finds the account link in the repo's `.hs/` from there. `<test>` is the test
+account's ID, or its name in the CLI.
 
 1. Create a developer test account in your developer account, or with
    `bunx hs test-account create`. Its trials of every hub are what the app
    needs.
 2. `bunx hs account auth` for the test account, if the CLI doesn't have it yet.
-3. `bunx hs project validate --account=<test>` checks the files.
-4. `bunx hs project upload --account=<test>`. The first time, it asks to create
-   the project.
-5. `bunx hs project install-app --account=<test>` installs the app.
+3. In `hubspot/`: `bunx hs project validate --account=<test>` checks the files.
+4. In the repo folder: `bun run hubspot:upload --account=<test>`. The first
+   time, it asks to create the project.
+5. In `hubspot/`: `bunx hs project install-app --account=<test>` installs the
+   app.
+
+## Local development
+
+`bun run hubspot:dev` builds the app, then starts `hs project dev` in
+`hubspot/` on the account linked in `.hs/settings.json`. It runs until you stop
+it with Ctrl+C.
+
+1. On the first start in an account, it asks to create the project, then
+   uploads and deploys a build. It then asks to install the app and opens a
+   HubSpot page: press **Install** there. Dev waits until the app is installed.
+2. It installs the cards' packages with npm when they are missing.
+3. Open a deal: each card's title says "Developing locally". A change of a
+   card's code shows on the deal without an upload.
+4. After a change of `src/`, run `bun run hubspot:build` in another terminal.
+5. A change of a `*-hsmeta.json` file (a card added or taken out) needs an
+   upload: from the Local Dev Panel, or start dev with
+   `bun run hubspot:dev --auto-upload`.
+6. Dev runs the function on your computer with a token of its own, not the
+   app's. In December 2026 that token got 403 ("not been granted all required
+   scopes") on the deal's API, while the uploaded function, with the app's
+   token, saved and made the quote. Try a save or a quote on an upload when
+   dev says 403.
 
 ## Set up the test account
 
 1. Open any deal and add the cards to the deal's view: Settings, Objects, Deals,
    Record customization, the view, then add a card from the Card library with
    Card types set to App. Put card B on a tab of its own: it is wide.
-2. In either card, press **Set up**. It makes the property group, the eight
-   deal properties and the form "Website estimate saves", and checks the line
-   item properties the quote uses. Its report says what it made. Running it
-   again changes nothing.
-3. If the report says it could not make the form: make it by hand in Marketing,
-   Forms. Name it "Website estimate saves", give it one field, Message, and no
-   email field.
+2. In the card, press **Set up**. It makes the property group and the eight
+   deal properties. Its report says what it made. Running it again changes
+   nothing.
+3. Card A only: if it says it could not make its form, make it by hand in
+   Marketing, Forms. Name it "Website estimate saves", give it one field,
+   Message, and no email field.
 
 ## Try it
 
@@ -196,8 +299,9 @@ its name in the CLI.
    draft. Estimate status says what happened.
 3. Add a line item to the deal by hand, change the estimate, save it and make
    a quote again: the old draft is gone, the hand line is in the new one.
-4. Card A: **Open estimator**, change something, press **Save to deal** in the
-   estimator. The window closes and the card shows the saved estimate.
+4. Card A, when it is on: **Open estimator**, change something, press **Save
+   to deal** in the estimator. The window closes and the card shows the saved
+   estimate.
 
 Card A needs the estimator's Save to deal, which the published site has from
 the next release on. To try card A before the release, serve `bun run dev`
@@ -212,9 +316,10 @@ cloudflared tunnel --url http://localhost:4173 --http-host-header localhost:4173
 ```
 
 Add that address to `permittedUrls.iframe` in `src/app/app-hsmeta.json`, build
-with `bun scripts/hubspot-build.ts --estimator=<tunnel address>/`, and upload.
-When you are done, remove the address, build without `--estimator`, and upload
-again.
+with `bun run hubspot:build --estimator=<tunnel address>/`, and upload with
+`bunx hs project upload` in `hubspot/`. Not with `bun run hubspot:upload`: it
+builds again without `--estimator`. When you are done, remove the address and
+run `bun run hubspot:upload`.
 
 To try only the estimator's side, with no card: run `bun run dev` and open
 `http://localhost:4173/?deal-save=test-save-01&deal=<deal ID>&portal=<account ID>&form=<form ID>`.
@@ -223,8 +328,9 @@ in HubSpot show what arrived.
 
 ## Checked in a developer test account
 
-1. Set up finds the line item properties `hs_discount_percentage`,
-   `hs_position_on_quote` and `hs_line_item_currency_code`.
+1. HubSpot has the line item properties the quote uses:
+   `hs_discount_percentage`, `hs_position_on_quote` and
+   `hs_line_item_currency_code`.
 2. The form API makes the form, and the form takes the window's save without
    making a contact. The function found the save in time.
 3. HubSpot's default quote template shows each line's discount percent in its
@@ -234,8 +340,16 @@ in HubSpot show what arrived.
 5. A line added by hand with an amount off each unit (`discount`): 2 × $500
    less $10 each is $980 in the preview, in HubSpot's line items and in the
    quote.
+6. With the 10 scopes of [Permissions](#permissions), after HubSpot's
+   granular scope migration and a new install (December 2026): Set up, Set up
+   again ("Everything was already set up"), save, and a draft quote of 18
+   lines. The quote scopes alone are enough: the app has no scope for quote
+   templates, tax rates or currencies.
+7. The line items the app makes don't change the deal's Amount.
 
 ## Not checked in HubSpot yet
 
 1. How long HubSpot takes to list a form submission on a busy account: the
    function looks for the window's save for up to 7.5 seconds.
+2. How HubSpot answers a new property whose label another property already
+   has. The labels start with "Estimate: " to make that unlikely.

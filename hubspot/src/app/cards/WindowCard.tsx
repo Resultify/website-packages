@@ -46,6 +46,7 @@ import {
   StepRow,
   Total,
   useDeal,
+  useSetupCheck,
 } from "./shared.tsx";
 
 type Props = {
@@ -65,7 +66,7 @@ function WindowCard({ context, actions }: Props) {
   const [formId, setFormId] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>("");
   const [result, setResult] = useState<ActionResult | null>(null);
-  const [setupNeeded, setSetupNeeded] = useState(false);
+  const [setupNeeded, setSetupNeeded] = useSetupCheck(setResult);
   const [tab, setTab] = useState<"hours" | "quote">("quote");
 
   /* The form the window saves through, found once, before the first press */
@@ -88,7 +89,7 @@ function WindowCard({ context, actions }: Props) {
     const answer = await callFunction(parameters);
     setBusy("");
     setResult(answer);
-    setSetupNeeded(!!answer.setupNeeded);
+    if (answer.setupNeeded) setSetupNeeded(true);
     if (answer.ok) await deal.refetch();
     return answer;
   };
@@ -100,9 +101,8 @@ function WindowCard({ context, actions }: Props) {
       const answer = await callFunction({ action: "prepare" });
       setBusy("");
       if (!answer.ok || !answer.formId) {
+        /* The form could not be found or made: the message says why */
         setResult(answer);
-        /* No form yet: the message points at Set up, so show it */
-        if (answer.setupNeeded) setSetupNeeded(true);
         return;
       }
       form = answer.formId;
@@ -238,8 +238,7 @@ function WindowCard({ context, actions }: Props) {
           needed={setupNeeded}
           onDone={(answer) => {
             setResult(answer);
-            setSetupNeeded(!!answer.setupNeeded);
-            if (answer.formId) setFormId(answer.formId);
+            setSetupNeeded(!answer.ok);
           }}
         />
       </CardFoot>

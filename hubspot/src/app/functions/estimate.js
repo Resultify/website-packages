@@ -2419,26 +2419,26 @@ function hoursSummary(result) {
 // src/hubspot/names.ts
 var propertyGroup = { name: "website_estimate", label: "Website estimate" };
 var dealProps = {
-  link: "estimate_link",
-  rate: "estimate_hourly_rate",
-  extra: "estimate_extra_discount",
-  status: "estimate_status",
-  hours: "estimate_hours",
-  package: "estimate_package",
-  quoteId: "estimate_quote_id",
-  lineIds: "estimate_line_ids"
+  link: "website_estimate_link",
+  rate: "website_estimate_hourly_rate",
+  extra: "website_estimate_extra_discount",
+  status: "website_estimate_status",
+  hours: "website_estimate_hours",
+  package: "website_estimate_package",
+  quoteId: "website_estimate_quote_id",
+  lineIds: "website_estimate_line_ids"
 };
 var dealPropDefs = [
   {
     name: dealProps.link,
-    label: "Estimate link",
+    label: "Estimate: Link",
     type: "string",
     fieldType: "text",
     description: "The website estimator's share link. Saved by the Website estimate cards."
   },
   {
     name: dealProps.rate,
-    label: "Hourly rate",
+    label: "Estimate: Hourly rate",
     type: "number",
     fieldType: "number",
     numberDisplayHint: "currency",
@@ -2446,21 +2446,21 @@ var dealPropDefs = [
   },
   {
     name: dealProps.extra,
-    label: "Extra discount %",
+    label: "Estimate: Extra discount %",
     type: "number",
     fieldType: "number",
     description: "Added to the AI design discount on every line of the estimate's quote."
   },
   {
     name: dealProps.status,
-    label: "Estimate status",
+    label: "Estimate: Status",
     type: "string",
     fieldType: "textarea",
     description: "What the last save or quote of the estimate did."
   },
   {
     name: dealProps.hours,
-    label: "Estimate hours",
+    label: "Estimate: Hours",
     type: "number",
     fieldType: "number",
     numberDisplayHint: "unformatted",
@@ -2468,21 +2468,21 @@ var dealPropDefs = [
   },
   {
     name: dealProps.package,
-    label: "Estimate package",
+    label: "Estimate: Package",
     type: "string",
     fieldType: "text",
     description: "Essential, Growth or Platform."
   },
   {
     name: dealProps.quoteId,
-    label: "Estimate quote ID",
+    label: "Estimate: Quote ID",
     type: "string",
     fieldType: "text",
     description: "The last draft quote the Website estimate app made."
   },
   {
     name: dealProps.lineIds,
-    label: "Estimate line item IDs",
+    label: "Estimate: Line item IDs",
     type: "string",
     fieldType: "textarea",
     description: "The deal's line items the Website estimate app made. Don't edit."
@@ -2656,8 +2656,10 @@ async function runAction(api, input, now) {
     switch (input.action) {
       case "setup":
         return await setup(api);
+      case "check":
+        return await propsProblem(api) ?? { ok: true, message: "Set up." };
       case "prepare":
-        return await prepare(api);
+        return await prepare(api, now);
       case "currency":
         return await accountCurrency(api);
       default:
@@ -2666,6 +2668,12 @@ async function runAction(api, input, now) {
     const dealId = String(input.dealId ?? "").trim();
     if (!/^\d+$/.test(dealId))
       return { ok: false, message: "The card sent no deal." };
+    if (input.action !== "save" && input.action !== "window" && input.action !== "quote") {
+      return { ok: false, message: `Unknown action: ${String(input.action)}.` };
+    }
+    const problem = await propsProblem(api);
+    if (problem)
+      return problem;
     switch (input.action) {
       case "save":
         return await save(api, dealId, input.link ?? "", now);
@@ -2673,8 +2681,6 @@ async function runAction(api, input, now) {
         return await fromWindow(api, dealId, input.session ?? "", input.formId, now);
       case "quote":
         return await makeQuote(api, dealId, now);
-      default:
-        return { ok: false, message: `Unknown action: ${String(input.action)}.` };
     }
   } catch (error) {
     if (missingProperty(error))
@@ -2766,7 +2772,7 @@ async function findForm(api) {
   }
   return null;
 }
-var noForm = `There is no form named "${saveForm.name}" yet. Press Set up in the card.`;
+var noForm = `There is no form named "${saveForm.name}" yet. Open the estimator again: that makes it.`;
 async function accountCurrency(api) {
   const details = await api("GET", "/account-info/v3/details");
   const currency = details?.companyCurrency;
@@ -2774,11 +2780,19 @@ async function accountCurrency(api) {
     return { ok: false, message: "HubSpot gave no currency for the account." };
   return { ok: true, message: currency, currency };
 }
-async function prepare(api) {
-  const formId = await findForm(api);
-  if (!formId)
-    return { ok: false, message: noForm, setupNeeded: true };
-  return { ok: true, message: "Ready.", formId };
+async function prepare(api, now) {
+  const found = await findForm(api);
+  if (found)
+    return { ok: true, message: "Ready.", formId: found };
+  try {
+    const made = await api("POST", "/marketing/v3/forms", formBody(now));
+    return { ok: true, message: `Made the form "${saveForm.name}".`, formId: made.id };
+  } catch (error) {
+    return {
+      ok: false,
+      message: `Could not make the form "${saveForm.name}" (${error instanceof Error ? error.message : error}). ` + `Make it by hand in Marketing, Forms: one field, Message, and no email field.`
+    };
+  }
 }
 function readWindowSave(text) {
   try {
@@ -2798,7 +2812,7 @@ async function fromWindow(api, dealId, session, formId, now) {
   }
   const form = formId || await findForm(api);
   if (!form)
-    return { ok: false, message: noForm, setupNeeded: true };
+    return { ok: false, message: noForm };
   for (const delay of windowRetryDelays) {
     if (delay > 0)
       await sleep(delay);
@@ -3042,23 +3056,57 @@ function formBody(now) {
     legalConsentOptions: { type: "none" }
   };
 }
+var alreadyThere = (error) => error instanceof HubSpotError && error.status === 409;
+async function make(api, path, body) {
+  try {
+    await api("POST", path, body);
+    return true;
+  } catch (error) {
+    if (alreadyThere(error))
+      return false;
+    throw error;
+  }
+}
+async function ownProps(api) {
+  const list = await api("GET", "/crm/v3/properties/deals");
+  const byName = new Map((list.results ?? []).map((prop) => [prop.name, prop]));
+  const missing = [];
+  const foreign = [];
+  for (const def of dealPropDefs) {
+    const have = byName.get(def.name);
+    if (!have)
+      missing.push(def);
+    else if (have.groupName !== propertyGroup.name || have.type !== def.type) {
+      foreign.push(`"${have.label ?? def.name}" (${def.name}, group ${have.groupName ?? "none"}, type ${have.type ?? "none"})`);
+    }
+  }
+  return { missing, foreign };
+}
+var foreignMessage = (foreign) => `The app stopped: the account already has deal properties with its names, made for something ` + `else: ${foreign.join(", ")}. The app won't write to them. Tell the developer.`;
+async function propsProblem(api) {
+  const { missing, foreign } = await ownProps(api);
+  if (foreign.length > 0)
+    return { ok: false, message: foreignMessage(foreign) };
+  if (missing.length > 0)
+    return { ok: false, message: setupHint, setupNeeded: true };
+  return null;
+}
 async function setup(api) {
+  const { missing, foreign } = await ownProps(api);
+  if (foreign.length > 0) {
+    return {
+      ok: false,
+      message: "Set up stopped. Nothing was made.",
+      report: [foreignMessage(foreign)]
+    };
+  }
   const report = [];
-  const groups = await api("GET", "/crm/v3/properties/deals/groups");
-  if (!groups.results?.some((group) => group.name === propertyGroup.name)) {
-    await api("POST", "/crm/v3/properties/deals/groups", {
-      name: propertyGroup.name,
-      label: propertyGroup.label,
-      displayOrder: -1
-    });
+  const group = { name: propertyGroup.name, label: propertyGroup.label, displayOrder: -1 };
+  if (await make(api, "/crm/v3/properties/deals/groups", group)) {
     report.push(`Made the deal property group "${propertyGroup.label}".`);
   }
-  const have = await api("GET", "/crm/v3/properties/deals");
-  const names = new Set(have.results?.map((item) => item.name));
-  for (const def of dealPropDefs) {
-    if (names.has(def.name))
-      continue;
-    await api("POST", "/crm/v3/properties/deals", {
+  for (const def of missing) {
+    const made = await make(api, "/crm/v3/properties/deals", {
       name: def.name,
       label: def.label,
       type: def.type,
@@ -3067,37 +3115,12 @@ async function setup(api) {
       description: def.description,
       ...def.numberDisplayHint ? { numberDisplayHint: def.numberDisplayHint } : {}
     });
-    report.push(`Made the deal property "${def.label}" (${def.name}).`);
+    if (made)
+      report.push(`Made the deal property "${def.label}" (${def.name}).`);
   }
-  const lineProps = await api("GET", "/crm/v3/properties/line_items");
-  const lineNames = new Set(lineProps.results?.map((item) => item.name));
-  const missing = [
-    hubspotProps.discountPercent,
-    hubspotProps.position,
-    hubspotProps.lineCurrency
-  ].filter((name) => !lineNames.has(name));
-  if (missing.length > 0) {
-    report.push(`HubSpot has no line item property ${missing.join(", ")}: tell the developer.`);
-  }
-  let formId = await findForm(api);
-  if (!formId) {
-    try {
-      const made = await api("POST", "/marketing/v3/forms", formBody(new Date));
-      formId = made.id;
-      report.push(`Made the form "${saveForm.name}".`);
-    } catch (error) {
-      report.push(`Could not make the form "${saveForm.name}" (${error instanceof Error ? error.message : error}). ` + `Make it by hand: one field, Message, and no email field.`);
-    }
-  }
-  const ok = missing.length === 0 && formId !== null;
   if (report.length === 0)
     report.push("Everything was already set up.");
-  return {
-    ok,
-    message: ok ? "Set up." : "Set up, with problems: see below.",
-    report,
-    ...formId ? { formId } : {}
-  };
+  return { ok: true, message: "Set up.", report };
 }
 
 // src/hubspot/function.ts

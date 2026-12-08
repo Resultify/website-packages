@@ -401,7 +401,9 @@ it shows the hours of the new files.
 
 `hubspot/` is a HubSpot app that estimates a website on a deal and makes a draft
 quote from the estimate. It has two cards on deals: one opens this estimator in
-a window, the other rebuilds the estimator with HubSpot's own inputs. Both
+a window, the other rebuilds the estimator with HubSpot's own inputs. Only the
+built-in card is uploaded for now; the window card is off (see the app's
+README). Both
 price with the code in `src/`, which `bun scripts/hubspot-build.ts` builds into
 the app, and both save the estimate to the deal as its link. The quote's lines
 are the lines of Copy hours, priced at the deal's hourly rate

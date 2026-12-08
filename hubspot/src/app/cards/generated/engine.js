@@ -226,26 +226,26 @@ var config = {
 
 // src/hubspot/names.ts
 var dealProps = {
-  link: "estimate_link",
-  rate: "estimate_hourly_rate",
-  extra: "estimate_extra_discount",
-  status: "estimate_status",
-  hours: "estimate_hours",
-  package: "estimate_package",
-  quoteId: "estimate_quote_id",
-  lineIds: "estimate_line_ids"
+  link: "website_estimate_link",
+  rate: "website_estimate_hourly_rate",
+  extra: "website_estimate_extra_discount",
+  status: "website_estimate_status",
+  hours: "website_estimate_hours",
+  package: "website_estimate_package",
+  quoteId: "website_estimate_quote_id",
+  lineIds: "website_estimate_line_ids"
 };
 var dealPropDefs = [
   {
     name: dealProps.link,
-    label: "Estimate link",
+    label: "Estimate: Link",
     type: "string",
     fieldType: "text",
     description: "The website estimator's share link. Saved by the Website estimate cards."
   },
   {
     name: dealProps.rate,
-    label: "Hourly rate",
+    label: "Estimate: Hourly rate",
     type: "number",
     fieldType: "number",
     numberDisplayHint: "currency",
@@ -253,21 +253,21 @@ var dealPropDefs = [
   },
   {
     name: dealProps.extra,
-    label: "Extra discount %",
+    label: "Estimate: Extra discount %",
     type: "number",
     fieldType: "number",
     description: "Added to the AI design discount on every line of the estimate's quote."
   },
   {
     name: dealProps.status,
-    label: "Estimate status",
+    label: "Estimate: Status",
     type: "string",
     fieldType: "textarea",
     description: "What the last save or quote of the estimate did."
   },
   {
     name: dealProps.hours,
-    label: "Estimate hours",
+    label: "Estimate: Hours",
     type: "number",
     fieldType: "number",
     numberDisplayHint: "unformatted",
@@ -275,21 +275,21 @@ var dealPropDefs = [
   },
   {
     name: dealProps.package,
-    label: "Estimate package",
+    label: "Estimate: Package",
     type: "string",
     fieldType: "text",
     description: "Essential, Growth or Platform."
   },
   {
     name: dealProps.quoteId,
-    label: "Estimate quote ID",
+    label: "Estimate: Quote ID",
     type: "string",
     fieldType: "text",
     description: "The last draft quote the Website estimate app made."
   },
   {
     name: dealProps.lineIds,
-    label: "Estimate line item IDs",
+    label: "Estimate: Line item IDs",
     type: "string",
     fieldType: "textarea",
     description: "The deal's line items the Website estimate app made. Don't edit."

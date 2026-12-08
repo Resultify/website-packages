@@ -75,6 +75,7 @@ import {
   sumsText,
   Total,
   useDeal,
+  useSetupCheck,
 } from "./shared.tsx";
 
 type Props = {
@@ -97,7 +98,7 @@ function BuilderCard({ context, actions }: Props) {
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "save" | "quote">("");
   const [result, setResult] = useState<ActionResult | null>(null);
-  const [setupNeeded, setSetupNeeded] = useState(false);
+  const [setupNeeded, setSetupNeeded] = useSetupCheck(setResult);
   /* Site basics first: the design above the tabs changes its hours */
   const [tab, setTab] = useState<TabId>("basics");
   /* The estimator's starting estimate: what Reset goes back to */
@@ -123,7 +124,7 @@ function BuilderCard({ context, actions }: Props) {
 
   const done = (answer: ActionResult) => {
     setResult(answer);
-    setSetupNeeded(!!answer.setupNeeded);
+    if (answer.setupNeeded) setSetupNeeded(true);
   };
   /* The quote is made from the estimate on the deal: Create quote waits for the save */
   const run = async (kind: "save" | "quote") => {
@@ -268,7 +269,13 @@ function BuilderCard({ context, actions }: Props) {
 
       <Divider />
       <CardFoot link={view.link}>
-        <SetupButton needed={setupNeeded} onDone={done} />
+        <SetupButton
+          needed={setupNeeded}
+          onDone={(answer) => {
+            setResult(answer);
+            setSetupNeeded(!answer.ok);
+          }}
+        />
       </CardFoot>
     </Flex>
   );
