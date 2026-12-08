@@ -138,8 +138,9 @@ up." with **Run setup again**. If the account has a property with one of the
 app's names that the app didn't make, the card says so at the top.
 
 3. **The function `estimate_actions`**: the code on HubSpot's servers that both
-   cards call. It saves an estimate, finds the window's save, makes the quote,
-   runs the setup, and reads the account's currency for a deal with none.
+   cards call. It checks the setup when a card opens, runs the setup, saves an
+   estimate, finds or makes card A's form, finds the window's save, makes the
+   quote, and reads the account's currency for a deal with none.
 
 Both previews list the quote's lines in its order, the lines added to the deal
 by hand included, with the total. They read the deal again when someone
@@ -175,6 +176,11 @@ has a property with one of these names that the app didn't make (in another
 group, or of another type), Set up stops before it makes anything and names
 it. Every save and quote checks the same first, and writes nothing to such a
 property.
+
+Accounts set up before December 2026 have the old names, such as
+`estimate_link`, without `website_`. The app no longer reads them: Set up makes
+the new ones beside them. Copy the values that matter to the new properties by
+hand, then delete the old ones.
 
 ### The quote
 
@@ -296,7 +302,7 @@ it with Ctrl+C.
 1. A deal with a contact (a quote needs one).
 2. Card B: set Hourly rate (in the Quote tab), choose an estimate, press **Save
    estimate**, then **Create quote**. The deal's Quotes card shows the
-   draft. Estimate status says what happened.
+   draft. Estimate: Status says what happened.
 3. Add a line item to the deal by hand, change the estimate, save it and make
    a quote again: the old draft is gone, the hand line is in the new one.
 4. Card A, when it is on: **Open estimator**, change something, press **Save
