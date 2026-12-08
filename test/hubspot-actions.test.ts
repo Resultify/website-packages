@@ -31,6 +31,10 @@ class FakeHubSpot {
     ["amount", { groupName: "dealinformation", type: "number" }],
   ]);
   groups = new Set<string>(["dealinformation"]);
+  /** Names HubSpot says are taken but doesn't list, as an archived property's. */
+  hiddenPropNames = new Set<string>();
+  /** Names another setup makes just before this one asks: made as the app's, then 409. */
+  racedPropNames = new Set<string>();
   forms: { id: string; name: string }[] = [];
   submissions: { submittedAt: number; values: { name: string; value: string }[] }[] = [];
   calls: string[] = [];
@@ -202,7 +206,12 @@ class FakeHubSpot {
     }
     if (route === "/crm/v3/properties/deals" && method === "POST") {
       const name = String(input?.name);
-      if (this.dealPropNames.has(name)) throw new HubSpotError(409, { message: "exists" }, path);
+      if (this.racedPropNames.has(name)) {
+        this.dealPropNames.set(name, { groupName: "website_estimate", type: String(input?.type) });
+      }
+      if (this.dealPropNames.has(name) || this.hiddenPropNames.has(name)) {
+        throw new HubSpotError(409, { message: "exists" }, path);
+      }
       this.dealPropNames.set(name, {
         groupName: String(input?.groupName),
         type: String(input?.type),
@@ -278,6 +287,22 @@ describe("setup", () => {
     expect(clash.setupNeeded).toBeUndefined();
     expect(clash.message).toContain(dealProps.link);
     expect(hub.calls.filter((call) => !call.startsWith("GET"))).toEqual([]);
+  });
+
+  test("HubSpot says a name is taken that its list lacks: stops and names it", async () => {
+    hub.hiddenPropNames.add(dealProps.status);
+    const result = await run({ action: "setup" });
+    expect(result.ok).toBe(false);
+    expect(result.report?.join(" ")).toContain(`doesn't list them: ${dealProps.status}.`);
+    expect((await run({ action: "check" })).setupNeeded).toBe(true);
+  });
+
+  test("another setup made a property meanwhile: done", async () => {
+    hub.racedPropNames.add(dealProps.status);
+    const result = await run({ action: "setup" });
+    expect(result.ok).toBe(true);
+    expect(result.report?.join(" ")).not.toContain(`(${dealProps.status})`);
+    expect((await run({ action: "check" })).ok).toBe(true);
   });
 
   test("the same name and group but another type is not the app's either", async () => {

@@ -3105,6 +3105,7 @@ async function setup(api) {
   if (await make(api, "/crm/v3/properties/deals/groups", group)) {
     report.push(`Made the deal property group "${propertyGroup.label}".`);
   }
+  let refused = false;
   for (const def of missing) {
     const made = await make(api, "/crm/v3/properties/deals", {
       name: def.name,
@@ -3117,6 +3118,29 @@ async function setup(api) {
     });
     if (made)
       report.push(`Made the deal property "${def.label}" (${def.name}).`);
+    else
+      refused = true;
+  }
+  if (refused) {
+    const after = await ownProps(api);
+    if (after.foreign.length > 0) {
+      return {
+        ok: false,
+        message: "Set up stopped.",
+        report: [...report, foreignMessage(after.foreign)]
+      };
+    }
+    if (after.missing.length > 0) {
+      const names = after.missing.map((def) => def.name).join(", ");
+      return {
+        ok: false,
+        message: "Set up stopped.",
+        report: [
+          ...report,
+          `HubSpot says these names are taken, but doesn't list them: ${names}. An archived ` + `deal property may have one: look in Settings, Properties, Archived properties.`
+        ]
+      };
+    }
   }
   if (report.length === 0)
     report.push("Everything was already set up.");
