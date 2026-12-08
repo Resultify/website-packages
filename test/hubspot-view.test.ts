@@ -9,11 +9,12 @@ import type { Row, Split } from "../src/hubspot/view-types.ts";
 import {
   applyAction,
   codeFromLink,
-  savedCodeOf,
   estimateView,
   linkFor,
   previewQuote,
+  quotedTotal,
   quoteState,
+  savedCodeOf,
   stepStates,
 } from "../src/hubspot/view.ts";
 import {
@@ -437,6 +438,48 @@ describe("the built-in card's Save and Quote boxes", () => {
     expect(quote).toMatchObject({ tone: "default", title: "No quote yet" });
     expect(save).toMatchObject({ note: "Saved earlier", more: null });
     expect(marks).toEqual({ estimate: "done", save: "done", quote: "next" });
+  });
+
+  const withTotal = (dealTotal: number | null) =>
+    stepStates({
+      status: quoted,
+      quoteId: "4563",
+      savedHours: 93,
+      changed: false,
+      savesHere: true,
+      dealTotal,
+    });
+
+  test("quoted, and the deal gives the quote's total: done, and the same quote again", () => {
+    const { quote, marks, quoteSame } = withTotal(9180);
+    expect(quote).toMatchObject({ tone: "success", title: "Draft quote ready" });
+    expect(marks.quote).toBe("done");
+    expect(quoteSame).toBe(true);
+  });
+
+  test("quoted, then the rate or the deal's lines changed: out of date, and the quote is next", () => {
+    const { quote, marks, quoteSame } = withTotal(10200);
+    expect(quote).toMatchObject({ tone: "warning", title: "Out of date" });
+    expect(quote.why).toContain("The rate, the extra discount or the deal's lines changed");
+    expect(marks).toEqual({ estimate: "done", save: "done", quote: "next" });
+    expect(quoteSame).toBe(false);
+  });
+
+  test("quoted, the deal's total unknown: ready, but not known to be the same", () => {
+    const { quote, quoteSame } = withTotal(null);
+    expect(quote).toMatchObject({ title: "Draft quote ready" });
+    expect(quoteSame).toBe(false);
+  });
+
+  test("the total in a quote's sentence", () => {
+    expect(quotedTotal(quoted)).toBe(9180);
+    expect(
+      quotedTotal(
+        "Draft quote made 1 Dec 2026, 14:02 UTC: 30 lines, 21% AI design + 10% extra, 19,080.50 EUR. Quote 12 was already sent, so it stays.",
+      ),
+    ).toBe(19080.5);
+    expect(quotedTotal("Draft quote made 1 Dec 2026, 14:02 UTC: 30 lines, 980.00.")).toBe(980);
+    expect(quotedTotal("Estimate saved 1 Dec 2026, 14:02 UTC: 93 hours.")).toBeNull();
   });
 
   test("quoted and unchanged: done, the sentence on hover", () => {

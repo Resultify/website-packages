@@ -187,6 +187,14 @@ export function dealPreview(code: string, deal: Deal) {
   );
 }
 
+/** The quote's total that an estimate gives at the deal's rate, extra discount and lines; null
+    while the deal's lines load, past its first 100 lines, or when it can't be priced. */
+export function dealTotal(estimate: EstimateView | null, deal: Deal): number | null {
+  if (!estimate || deal.linesLoading || deal.moreLines) return null;
+  const preview = dealPreview(estimate.code, deal);
+  return preview.ok ? preview.total : null;
+}
+
 /** A new session for the estimator window: the save it sends carries it back. */
 export function newSession(): string {
   const random =

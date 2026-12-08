@@ -3270,10 +3270,13 @@ function statusParts(status) {
   };
 }
 function stepStates(input) {
-  const { status, quoteId, savedHours, changed, savesHere } = input;
+  const { status, quoteId, savedHours, changed, savesHere, dealTotal = null } = input;
   const last = status ? statusParts(status) : { when: null, what: "" };
   const savedLast = !!status?.startsWith(statusStarts.saved);
   const quoted = !!status && (status.startsWith(statusStarts.quoted) || /^Draft quote \d+ made /.test(status));
+  const madeTotal = quoted ? quotedTotal(status ?? "") : null;
+  const compared = madeTotal !== null && dealTotal !== null;
+  const quoteDiffers = compared && Math.abs(madeTotal - dealTotal) >= 0.005;
   const day = last.when?.split(",")[0] ?? null;
   const known = !!status && !!day && (savedLast || quoted && !!quoteId);
   const note = !known ? "Saved earlier" : savedLast ? `Saved ${day}` : `Used in the draft quote, ${day}`;
@@ -3294,6 +3297,10 @@ function stepStates(input) {
     tone: "warning",
     title: "Out of date",
     why: "Made from an earlier estimate. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays."
+  } : quoteDiffers ? {
+    tone: "warning",
+    title: "Out of date",
+    why: "The rate, the extra discount or the deal's lines changed since the quote. Create quote makes a new draft quote, and deletes this one if it is still a draft. A quote you sent stays."
   } : quoted && changed ? {
     tone: "success",
     title: "Matches the deal",
@@ -3303,9 +3310,13 @@ function stepStates(input) {
   const marks = {
     estimate: savedHours === null && !savesHere ? "next" : "done",
     save: saveMark,
-    quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast ? "next" : "done"
+    quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast || quoteDiffers ? "next" : "done"
   };
-  return { save, quote: quoteStep, marks };
+  return { save, quote: quoteStep, marks, quoteSame: compared && !quoteDiffers };
+}
+function quotedTotal(status) {
+  const found = /: \d+ lines(?:, [^,]*)?, ([\d,]+\.\d{2})(?: [A-Z]{3})?\./.exec(status);
+  return found?.[1] ? Number(found[1].replaceAll(",", "")) : null;
 }
 
 // src/hubspot/card-engine.ts

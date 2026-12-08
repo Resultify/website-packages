@@ -35,4 +35,5 @@ export declare function stepStates(input: {
   savedHours: number | null;
   changed: boolean;
   savesHere: boolean;
+  dealTotal?: number | null;
 }): Steps;

@@ -31,6 +31,7 @@ import {
   Breakdown,
   CardFoot,
   callFunction,
+  dealTotal,
   hoursText,
   KindStrip,
   MessageTag,
@@ -139,7 +140,10 @@ function WindowCard({ context, actions }: Props) {
     savedHours: view ? view.totalHours : null,
     changed: false,
     savesHere: false,
+    dealTotal: dealTotal(view, deal),
   });
+  /* The draft quote has the deal's estimate and its total now: a new one would be the same */
+  const upToDate = steps.marks.quote === "done" && steps.quoteSame;
 
   return (
     <Flex direction="column" gap="sm">
@@ -205,8 +209,8 @@ function WindowCard({ context, actions }: Props) {
           state={steps.quote}
           mark={steps.marks.quote}
           busy={busy === "quote"}
-          disabled={busy !== "" || !view}
-          why={view ? null : "Save first"}
+          disabled={busy !== "" || !view || upToDate}
+          why={!view ? "Save first" : upToDate ? "Up to date" : null}
           onQuote={() => void run("quote", { action: "quote", dealId })}
         />
       </StepRow>
