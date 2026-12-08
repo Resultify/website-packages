@@ -137,10 +137,6 @@ function WindowCard({ context, actions }: Props) {
     savesHere: false,
     dealTotal: dealTotal(view, deal),
   });
-  /* The draft quote has the deal's estimate and its total now: a new one would be the same.
-     Left as is: only the total is compared, so a new currency, deal name or contact with the
-     same total keeps Create quote greyed out until the rate or the estimate changes. */
-  const upToDate = steps.marks.quote === "done" && steps.quoteSame;
 
   return (
     <Flex direction="column" gap="sm">
@@ -206,8 +202,8 @@ function WindowCard({ context, actions }: Props) {
           state={steps.quote}
           mark={steps.marks.quote}
           busy={busy === "quote"}
-          disabled={busy !== "" || !view || upToDate}
-          why={!view ? "Save first" : upToDate ? "Up to date" : null}
+          disabled={busy !== "" || !view}
+          why={view ? null : "Save first"}
           onQuote={() => void run("quote", { action: "quote", dealId })}
         />
       </StepRow>

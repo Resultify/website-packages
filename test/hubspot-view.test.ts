@@ -450,25 +450,23 @@ describe("the built-in card's Save and Quote boxes", () => {
       dealTotal,
     });
 
-  test("quoted, and the deal gives the quote's total: done, and the same quote again", () => {
-    const { quote, marks, quoteSame } = withTotal(9180);
+  test("quoted, and the deal gives the quote's total: done", () => {
+    const { quote, marks } = withTotal(9180);
     expect(quote).toMatchObject({ tone: "success", title: "Draft quote ready" });
     expect(marks.quote).toBe("done");
-    expect(quoteSame).toBe(true);
   });
 
   test("quoted, then the rate or the deal's lines changed: out of date, and the quote is next", () => {
-    const { quote, marks, quoteSame } = withTotal(10200);
+    const { quote, marks } = withTotal(10200);
     expect(quote).toMatchObject({ tone: "warning", title: "Out of date" });
     expect(quote.why).toContain("The rate, the extra discount or the deal's lines changed");
     expect(marks).toEqual({ estimate: "done", save: "done", quote: "next" });
-    expect(quoteSame).toBe(false);
   });
 
-  test("quoted, the deal's total unknown: ready, but not known to be the same", () => {
-    const { quote, quoteSame } = withTotal(null);
+  test("quoted, the deal's total unknown: ready", () => {
+    const { quote, marks } = withTotal(null);
     expect(quote).toMatchObject({ title: "Draft quote ready" });
-    expect(quoteSame).toBe(false);
+    expect(marks.quote).toBe("done");
   });
 
   test("the total in a quote's sentence", () => {

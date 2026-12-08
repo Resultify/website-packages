@@ -3275,8 +3275,7 @@ function stepStates(input) {
   const savedLast = !!status?.startsWith(statusStarts.saved);
   const quoted = !!status && (status.startsWith(statusStarts.quoted) || /^Draft quote \d+ made /.test(status));
   const madeTotal = quoted ? quotedTotal(status ?? "") : null;
-  const compared = madeTotal !== null && dealTotal !== null;
-  const quoteDiffers = compared && Math.abs(madeTotal - dealTotal) >= 0.005;
+  const quoteDiffers = madeTotal !== null && dealTotal !== null && Math.abs(madeTotal - dealTotal) >= 0.005;
   const day = last.when?.split(",")[0] ?? null;
   const known = !!status && !!day && (savedLast || quoted && !!quoteId);
   const note = !known ? "Saved earlier" : savedLast ? `Saved ${day}` : `Used in the draft quote, ${day}`;
@@ -3312,7 +3311,7 @@ function stepStates(input) {
     save: saveMark,
     quote: saveMark !== "done" ? "wait" : failed || !quoteId || savedLast || quoteDiffers ? "next" : "done"
   };
-  return { save, quote: quoteStep, marks, quoteSame: compared && !quoteDiffers };
+  return { save, quote: quoteStep, marks };
 }
 function quotedTotal(status) {
   const found = /: \d+ lines(?:, [^,]*)?, ([\d,]+\.\d{2})(?: [A-Z]{3})?\./.exec(status);

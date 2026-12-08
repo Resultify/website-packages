@@ -783,8 +783,8 @@ export function stepStates(input: {
   /* The quote's sentence ends with the total the quote got, "…, 19,080.00 EUR.": another total
      now means that someone changed the rate, the extra discount or the deal's lines since */
   const madeTotal = quoted ? quotedTotal(status ?? "") : null;
-  const compared = madeTotal !== null && dealTotal !== null;
-  const quoteDiffers = compared && Math.abs(madeTotal - dealTotal) >= 0.005;
+  const quoteDiffers =
+    madeTotal !== null && dealTotal !== null && Math.abs(madeTotal - dealTotal) >= 0.005;
 
   /* When the deal's estimate was saved: the day under the hours, the time on hover. The deal keeps
      only its last action's sentence: the save's own time is known only when the save was the last
@@ -859,7 +859,7 @@ export function stepStates(input: {
           ? "next"
           : "done",
   };
-  return { save, quote: quoteStep, marks, quoteSame: compared && !quoteDiffers };
+  return { save, quote: quoteStep, marks };
 }
 
 /** The total in a quote's status sentence, "Draft quote made …: 30 lines, …, 19,080.00 EUR."; null

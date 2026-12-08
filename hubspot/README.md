@@ -87,13 +87,11 @@ with npm over Bun's and write a second lockfile.
       The quote is made from the estimate on the deal, so **Create quote** is
       greyed out, with "Save first" beside it, until the estimate on screen is
       saved. It makes a new draft quote, and deletes the last one if that is
-      still a draft; a quote that was sent stays. While the draft quote has
-      the estimate on the deal and the total the deal gives now, **Create
-      quote** is greyed out with "Up to date": a new one would be the same.
-      When someone changes the rate, the extra discount or the deal's lines
-      after the quote, the total differs: the tag says "Out of date" and
-      **Create quote** is the next step. Amounts are in the deal's
-      currency, or in the account's when the deal has none, as its quote gets.
+      still a draft; a quote that was sent stays. When someone changes the
+      rate, the extra discount or the deal's lines after the quote, the
+      total differs: the tag says "Out of date" and **Create quote** is the
+      next step. Amounts are in the deal's currency, or in the account's when
+      the deal has none, as its quote gets.
 
    In box 1, a change the save doesn't have yet has a yellow arrow; once
    saved, a green tick. The last action's message ("Done", "Not done") and

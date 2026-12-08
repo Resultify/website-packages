@@ -215,6 +215,4 @@ export type Steps = {
   save: StepState & { note: string; more: string | null };
   quote: StepState;
   marks: { estimate: Mark; save: Mark; quote: Mark };
-  /** The draft quote has the total the deal gives now: Create quote would make the same quote. */
-  quoteSame: boolean;
 };
