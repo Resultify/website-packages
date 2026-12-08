@@ -3,7 +3,7 @@
    for that save and the deal gets the estimate. Its top is the built-in card's, for the saved
    estimate: the hours by kind, then the work's three boxes (the estimate, its save to the deal,
    the draft quote). Under them the saved estimate's hours and the draft quote's lines, in tabs. */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Button,
   Divider,
@@ -69,13 +69,6 @@ function WindowCard({ context, actions }: Props) {
   const [setupNeeded, setSetupNeeded] = useSetupCheck(setResult);
   const [tab, setTab] = useState<"hours" | "quote">("quote");
 
-  /* The form the window saves through, found once, before the first press */
-  useEffect(() => {
-    void callFunction({ action: "prepare" }).then((answer) => {
-      if (answer.ok && answer.formId) setFormId(answer.formId);
-    });
-  }, []);
-
   const props = deal.properties;
   const saved = props[dealProps.link];
   /* The saved estimate, as the card draws it: its hours and its quote */
@@ -94,6 +87,8 @@ function WindowCard({ context, actions }: Props) {
     return answer;
   };
 
+  /* The form the window saves through: found, or made, on the first press only, as prepare may
+     write. The button waits while busy, so one card asks once. */
   const openWindow = async () => {
     let form = formId;
     if (!form) {
